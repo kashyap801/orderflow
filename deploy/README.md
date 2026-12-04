@@ -39,9 +39,9 @@ flowchart LR
 
 Files:
 
-- `docker-compose.infra.yml`: MongoDB replica set `rs0`, Redis, Kafka only.
-- `docker-compose.yml`: the same infrastructure plus API Gateway, Order, Inventory, Payment and
-  Notification services.
+- `docker-compose.yml`: MongoDB replica set `rs0`, Redis, Kafka, API Gateway, Order, Inventory,
+  Payment and Notification services. The infrastructure-only workflow starts just the `mongo`,
+  `mongo-init`, `redis` and `kafka` services from this same file.
 - `Dockerfile`: one shared multi-stage image. Build stage runs `npm run build`; runtime stage
   installs production deps and copies all service `dist` folders. `SERVICE` selects the entrypoint:
   `node apps/${SERVICE}/dist/main.js`.
@@ -61,6 +61,14 @@ npm run dev:down      # stop and remove containers/networks
 
 MongoDB must run as a **replica set** because Mongoose multi-document transactions and the future
 outbox relay require it:
+
+The service containers deliberately ignore the host-side `MONGODB_URI_*` values from `.env`, which
+point at `localhost`. Compose uses separate `MONGODB_URI_*_COMPOSE` variables with internal
+`mongodb://mongo:27017/...` defaults, so copying `.env.example` to `.env` cannot break container
+database access. To point the Compose stack at MongoDB Atlas, set the four
+`MONGODB_URI_ORDER_COMPOSE`, `MONGODB_URI_INVENTORY_COMPOSE`, `MONGODB_URI_PAYMENT_COMPOSE` and
+`MONGODB_URI_NOTIFICATION_COMPOSE` values in the environment used by Compose; the host-side
+`MONGODB_URI_*` values remain unchanged for local Node processes.
 
 ```yaml
 mongo:

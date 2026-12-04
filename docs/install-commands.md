@@ -90,14 +90,16 @@ npm run lint
 npm run format:check
 ```
 
-## 7. Local infrastructure (Phase 7 Dockerfiles/Compose not yet created)
+## 7. Local infrastructure (single Compose file)
 
 ```powershell
 copy .env.example .env
-docker compose -f deploy/docker-compose.infra.yml up -d
+npm run dev:infra
 ```
 
-Compose will run MongoDB as a replica set `rs0`, Redis 7 and Kafka KRaft.
+`dev:infra` starts only the `mongo`, `mongo-init`, `redis` and `kafka` services from
+`deploy/docker-compose.yml`. Compose will run MongoDB as a replica set `rs0`, Redis 7 and Kafka
+KRaft.
 
 ## 8. Git commands (identity and GitHub push)
 

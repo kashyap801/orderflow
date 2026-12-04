@@ -43,7 +43,7 @@
     "test": "npm run test --workspaces --if-present",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "dev:infra": "docker compose --env-file .env -f deploy/docker-compose.infra.yml up -d",
+    "dev:infra": "docker compose --env-file .env -f deploy/docker-compose.yml up -d mongo mongo-init redis kafka",
     "dev:stack": "docker compose --env-file .env -f deploy/docker-compose.yml up --build",
     "dev:down": "docker compose --env-file .env -f deploy/docker-compose.yml down"
   },
