@@ -15,6 +15,20 @@ import { plainToInstance } from 'class-transformer';
 const NODE_ENVIRONMENTS = ['development', 'test', 'production'] as const;
 const LOG_LEVELS = ['error', 'warn', 'info', 'debug', 'verbose'] as const;
 const ASSISTANT_PROVIDERS = ['ollama', 'fallback'] as const;
+const MIN_PRODUCTION_JWT_SECRET_LENGTH = 32;
+const WEAK_JWT_SECRETS = new Set([
+  'orderflow-dev-secret-change-me',
+  'replace-with-a-long-random-secret',
+  'admin',
+  'changeme',
+  'change-me',
+  'dev',
+  'development',
+  'orderflow',
+  'password',
+  'secret',
+  'test',
+]);
 
 function integer(defaultValue: number) {
   return ({ value }: { value: unknown }): number => {
@@ -216,6 +230,12 @@ export function validateEnvironment(raw: Record<string, unknown>): EnvironmentVa
   const errors = validateSync(environment, { forbidUnknownValues: false });
   const details = errors.flatMap((error) => Object.values(error.constraints ?? {}));
 
+  if (environment.NODE_ENV === 'production' && isWeakProductionJwtSecret(environment.JWT_SECRET)) {
+    details.push(
+      `JWT_SECRET must be at least ${MIN_PRODUCTION_JWT_SECRET_LENGTH} characters and must not be a known default in production`,
+    );
+  }
+
   if (
     environment.ASSISTANT_PROVIDER === 'ollama' &&
     !isSafeOllamaBaseUrl(environment.OLLAMA_BASE_URL)
@@ -228,6 +248,15 @@ export function validateEnvironment(raw: Record<string, unknown>): EnvironmentVa
   }
 
   return environment;
+}
+
+function isWeakProductionJwtSecret(secret: string): boolean {
+  const normalized = secret.trim().toLowerCase();
+  return (
+    normalized.length < MIN_PRODUCTION_JWT_SECRET_LENGTH ||
+    WEAK_JWT_SECRETS.has(normalized) ||
+    /^(.)\1+$/.test(normalized)
+  );
 }
 
 function isSafeOllamaBaseUrl(value: string): boolean {

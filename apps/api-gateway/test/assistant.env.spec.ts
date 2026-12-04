@@ -38,6 +38,25 @@ describe('assistant environment validation', () => {
     );
   });
 
+  it('requires a strong JWT_SECRET only in production', () => {
+    expect(() => validateEnvironment({ NODE_ENV: 'production' })).toThrow('JWT_SECRET');
+    expect(() => validateEnvironment({ NODE_ENV: 'production', JWT_SECRET: 'short' })).toThrow(
+      'JWT_SECRET',
+    );
+    expect(() =>
+      validateEnvironment({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'orderflow-dev-secret-change-me',
+      }),
+    ).toThrow('JWT_SECRET');
+    expect(() => validateEnvironment({ NODE_ENV: 'test', JWT_SECRET: 'short' })).not.toThrow();
+
+    const strong = 'prod-secret-abcd1234abcd1234abcd1234abcd1234abcd';
+    expect(validateEnvironment({ NODE_ENV: 'production', JWT_SECRET: strong }).JWT_SECRET).toBe(
+      strong,
+    );
+  });
+
   it('rejects unsafe Ollama URLs when Ollama is configured', () => {
     const unsafe = [
       'javascript:alert(1)',
