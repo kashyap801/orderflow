@@ -1,9 +1,9 @@
 # Creates the OrderFlow Git repository with multiple logical commits.
 # Run ONCE on a fresh copy, after installing Git for Windows:
-#   powershell -ExecutionPolicy Bypass -File "C:\Users\ashis\OneDrive\Desktop\Project Ecommerce\scripts\init-git.ps1"
+#   powershell -ExecutionPolicy Bypass -File .\scripts\init-git.ps1
 
 $ErrorActionPreference = 'Stop'
-$projectRoot = 'C:\Users\ashis\OneDrive\Desktop\Project Ecommerce'
+$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location -LiteralPath $projectRoot
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -17,9 +17,9 @@ if (Test-Path '.git') {
 git init
 git branch -M main
 
-# Local identity matching the GitHub account used for this project.
-git config user.name 'kashyap801'
-git config user.email 'ashish801kashyap@gmail.com'
+# Set your own local Git identity before committing.
+git config user.name '<your-name>'
+git config user.email '<you@example.com>'
 
 function Add-And-Commit {
   param(

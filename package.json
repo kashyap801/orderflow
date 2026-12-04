@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "description": "OrderFlow - distributed e-commerce order management system (Phase 3 core services)",
+  "author": "Ashish Kumar Kashyap",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kashyap801/orderflow.git"
+  },
+  "homepage": "https://orderflow-sage-six.vercel.app/",
+  "bugs": {
+    "url": "https://github.com/kashyap801/orderflow/issues"
+  },
   "engines": {
     "node": ">=20 <23",
     "npm": ">=10"

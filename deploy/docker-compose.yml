@@ -1,3 +1,5 @@
+# LOCAL DEVELOPMENT ONLY. Do not use this Compose file as a production deployment:
+# it uses a development JWT fallback, MongoDB without auth, debug logging, and published service ports.
 services:
   mongo:
     image: mongo:7
