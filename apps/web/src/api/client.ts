@@ -35,6 +35,7 @@ export function assistantChat(message: string): Promise<AssistantChatResult> {
     body: JSON.stringify({ message }),
   });
 }
+
 const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -50,17 +51,32 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   });
 
   const text = await response.text();
-  const payload: unknown = text.length > 0 ? JSON.parse(text) : undefined;
+  const payload = parsePayload(text);
 
   if (!response.ok) {
     if (response.status === 401) unauthorizedHandler?.();
-    const error = payload as ErrorEnvelope | undefined;
-    const message = Array.isArray(error?.message)
-      ? error.message.join(', ')
-      : (error?.message ?? `Request failed (${response.status})`);
-    throw new ApiError(message, response.status);
+    throw new ApiError(errorMessage(payload, response.status), response.status);
+  }
+
+  if (text.length > 0 && payload === undefined) {
+    throw new ApiError('Invalid response from server', response.status);
   }
 
   const envelope = payload as SuccessEnvelope<T> | undefined;
   return envelope !== undefined && 'data' in envelope ? envelope.data : (payload as T);
+}
+
+function parsePayload(text: string): unknown {
+  if (text.length === 0) return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+function errorMessage(payload: unknown, status: number): string {
+  const error = payload as ErrorEnvelope | undefined;
+  if (Array.isArray(error?.message)) return error.message.join(', ');
+  return error?.message ?? `Request failed (${status})`;
 }

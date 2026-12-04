@@ -59,6 +59,17 @@ export function Layout() {
       <main className="mx-auto max-w-5xl px-4 py-8">
         <Outlet />
       </main>
+      <footer className="mx-auto max-w-5xl px-4 py-6 text-center text-sm text-slate-500">
+        OrderFlow · Ashish Kumar Kashyap ·
+        <a
+          href="https://github.com/kashyap801/orderflow"
+          target="_blank"
+          rel="noreferrer"
+          className="ml-1 hover:text-blue-600"
+        >
+          GitHub
+        </a>
+      </footer>
     </div>
   );
 }

@@ -14,7 +14,8 @@ Open `http://localhost:5173`. Vite proxies `/api` to the gateway at
 
 ## Pages
 
-- Login and registration (a demo role selector lets you create an `ADMIN`)
+- Login and registration (a demo role selector lets you create an `ADMIN`; demo-only, not suitable
+  for production)
 - Product catalogue with search and product detail
 - Client-side cart stored in `localStorage`
 - Checkout: creates the order, reserves stock, processes a simulated payment and confirms the order
