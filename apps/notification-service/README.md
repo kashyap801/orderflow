@@ -1,6 +1,9 @@
 # Notification Service
 
-Owns `notifications`. Consumes domain events and records simulated email deliveries.
+Owns `notifications`. Consumes the implemented domain event and records simulated email deliveries.
 
-Planned modules: Kafka consumers, deduplication by `eventId`, notification history API, DLQ handling.
-It is the only service that may store an event ID as a deduplication key for user-facing side effects.
+Implemented: a single `ORDER_CREATED` consumer with event-ID dedupe, notification history, read
+state and simulated email delivery/resend.
+
+Deferred future enhancements: additional Kafka consumers, retry topics and DLQ handling. The
+optional unique `eventId` index prevents duplicate side effects for the active event.

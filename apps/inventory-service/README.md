@@ -1,6 +1,9 @@
 # Inventory Service
 
-Owns `products`, `inventory` and `inventory_reservations`.
+Owns `products`, including catalogue fields and embedded stock counters.
 
-Planned modules: catalogue API, atomic conditional stock reservation, reservation release/confirm,
-expiry worker, Redis catalogue cache with invalidation, outbox relay, Kafka command consumers.
+Implemented: catalogue API, availability checks, atomic conditional reserve/release/restock with
+oversell prevention, and a Redis product-read cache with invalidation on writes.
+
+Deferred future enhancements: a separate reservations collection, expiry worker, outbox relay and
+Kafka command consumers.

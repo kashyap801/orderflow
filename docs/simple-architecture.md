@@ -1,8 +1,8 @@
 # OrderFlow — simple architecture guide
 
-This is the short, current-state guide for the project. Use it first when preparing for an
-interview. The longer documents in `docs/` are kept as reference, but several of them describe
-advanced patterns that are intentionally **not implemented**.
+This is the short, current-state guide for the project. Use it first for a current-state overview.
+The longer documents in `docs/` are kept as reference; they also retain the deferred advanced
+patterns as future enhancements.
 
 ## One-minute explanation
 
@@ -11,21 +11,23 @@ Gateway is the only public backend entry point. Four domain services own their o
 Order, Inventory, Payment and Notification. Checkout uses ordinary REST calls so the flow is easy
 to follow. Redis is used only to cache product reads. Kafka demonstrates one event:
 `ORDER_CREATED`, which creates a notification. JWT authentication is verified at the gateway, with
-a simple `ADMIN` role for product changes. A small React storefront talks only to the gateway and is
-deployed on Vercel.
+a simple `ADMIN` role for product changes. A gateway-local shopping assistant ranks real Inventory
+products using local Ollama, with deterministic fallback when Ollama is unavailable. A small React
+storefront talks only to the gateway; `apps/web/vercel.json` provides the Vercel build config listed
+in the README.
 
 ## What is implemented now
 
 | Part | Responsibility | Data |
 | --- | --- | --- |
-| API Gateway | Verifies JWT, enforces basic roles, routes `/api/v1/*`, forwards correlation IDs | None |
+| API Gateway | Verifies JWT, enforces basic roles, routes `/api/v1/*`, forwards correlation IDs, hosts the local assistant | None |
 | Order Service | Creates/lists/cancels orders, resolves prices from Inventory, stores status history | `orderflow_order` |
 | Inventory Service | Products, availability, atomic reserve/release/restock | `orderflow_inventory` |
 | Payment Service | Simulated capture/refund, idempotency key, payment history | `orderflow_payment` |
 | Notification Service | Notification history, read state, simulated email | `orderflow_notification` |
 | Shared libs | Bootstrap, validation, logging, health checks, test harness, minimal event types | None |
 
-## Simplified additions in this track
+## Current simplified additions
 
 These are deliberately small and are added incrementally on top of the working Phase 3 backend:
 
@@ -36,10 +38,13 @@ These are deliberately small and are added incrementally on top of the working P
 4. **Redis (implemented)** — Inventory caches product reads with a short TTL and invalidates on
    writes.
 5. **React web app (implemented)** — login, catalogue, cart, checkout, orders and an admin form.
-6. **GitHub + Vercel** — source stays on GitHub; the static frontend is deployed by Vercel.
+6. **GitHub + Vercel** — source stays on GitHub; the static frontend has Vercel build config.
+7. **AI shopping assistant (implemented)** — gateway module, local Ollama ranker, Inventory-only
+   product data and deterministic fallback; the UI calls only the gateway.
 
-There is no Saga orchestrator, Transactional Outbox, DLQ, retry topic, distributed transaction,
-refresh-token flow, rate limiting, Kafka UI, service mesh or Kubernetes.
+Saga orchestration, Transactional Outbox, DLQ, retry topics, distributed transactions, refresh-token
+flows, rate limiting, Kafka UI, service mesh and Kubernetes are **future enhancements**. Their
+designs are retained in the reference docs and checklist; none are implemented in this codebase.
 
 ## Main flows
 
@@ -47,8 +52,8 @@ refresh-token flow, rate limiting, Kafka UI, service mesh or Kubernetes.
 
 ```text
 Browser -> Gateway -> Inventory -> MongoDB
-                         |
-                         +-> Redis cache (product reads only)
+                          |
+                          +-> Redis cache (product reads only)
 ```
 
 The first read comes from MongoDB and is cached. Product changes clear the cached entry.
@@ -59,7 +64,7 @@ The first read comes from MongoDB and is cached. Product changes clear the cache
 Browser -> Gateway -> Order Service -> Inventory (price lookup)
 Browser -> Gateway -> Inventory      (reserve stock)
 Browser -> Gateway -> Payment        (simulated capture)
-Browser -> Gateway -> Order Service  (order status/history)
+Browser -> Gateway -> Order Service  (confirm status + history)
 ```
 
 The client sends product IDs and quantities only. Prices and totals are always calculated by the
@@ -78,17 +83,34 @@ No saga, outbox or compensating transaction is involved.
 
 ```text
 Browser -> Gateway /api/v1/auth/* -> Order Service (bcryptjs password hash + JWT)
-Browser -> Gateway /api/v1/orders  (JWT verified here, x-user-id forwarded)
+Browser -> Gateway /api/v1/orders  (JWT verified here, x-user-id/x-user-role forwarded)
 ```
 
 The gateway checks the bearer token before proxying protected routes. Product changes require
 `ADMIN`. Health, Swagger, login and register stay public.
 
+### 5. AI shopping assistant
+
+```text
+Browser -> Gateway /api/v1/assistant/chat (JWT)
+                         |
+                         +-> Inventory /api/v1/products?active=true&search=...
+                         +-> Local Ollama /api/generate (gateway-only; product ids only)
+                         +-> deterministic fallback when Ollama fails
+```
+
+The model ranks real catalogue candidates and returns product IDs; the gateway reattaches product
+fields from the same Inventory response. No prices or stock are model-authored. Explicit INR/USD
+price bounds are filtered before ranking, so the model cannot select an over-budget product.
+Ambiguous or currency-less amounts are not guessed. Ollama is optional: a configured but unavailable
+model returns `provider: "fallback"` and `degraded: true`, while `ASSISTANT_PROVIDER=fallback` skips
+Ollama and is not degraded.
+
 ## Data ownership rule
 
 Each service writes only its own database. Services never read another service's collections.
 Cross-service references are plain string IDs. When Order needs a price, it calls Inventory over
-HTTP. This is the main rule to explain in an interview.
+HTTP. This rule keeps the service ownership boundaries clear.
 
 ## Local setup
 
@@ -118,7 +140,7 @@ npm test
 npm run dev:down
 ```
 
-## Interview cheat sheet
+## Key design talking points
 
 - **Why four services plus a gateway?** Four domain services own business data; the gateway is edge
   infrastructure and owns no business data.
@@ -130,4 +152,4 @@ npm run dev:down
 - **Why Redis?** Only to make product reads faster. MongoDB remains the source of truth.
 - **Why Kafka?** To show event-driven communication without replacing the reliable REST flow.
 - **What is deliberately missing?** Saga, outbox, DLQ, advanced retries, rate limiting and complex
-  RBAC. These are documented elsewhere as future reference only.
+  RBAC. These are documented as future enhancements in the reference docs.

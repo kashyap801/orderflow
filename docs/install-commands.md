@@ -1,10 +1,9 @@
 # Package install commands
 
 **Prerequisites:** Node.js 20 LTS (or 22) with npm 10+, Git, Docker Desktop.
-Run all commands from the project root: `C:\Users\ashis\OneDrive\Desktop\Project Ecommerce`.
-
-Node.js/npm are not installed yet in this environment. Install Node.js 20 LTS first, then run the
-commands below. Nothing has been installed so far.
+Run all commands from the repository root. Verify the toolchain with `node -v` and `npm -v`.
+Dependencies are declared in the workspace `package.json` files and pinned by `package-lock.json`;
+install them from the root before running the verification commands.
 
 Versions below are compatible major ranges chosen to keep the stack stable. No relational
 database driver, ORM/code generator, native bcrypt, CDC tool or test-container library is used.
@@ -25,13 +24,16 @@ npm install @nestjs/common@^10 @nestjs/core@^10 @nestjs/config@^3 @nestjs/swagge
 
 ## 3. Service-specific runtime packages
 
-### API Gateway
+### API Gateway (routing, JWT verification, assistant)
 
 ```powershell
-npm install @nestjs/jwt@^10 @nestjs/axios@^3 axios@^1 ioredis@^5 --workspace=@orderflow/api-gateway
+npm install @nestjs/jwt@^10 --workspace=@orderflow/api-gateway
 ```
 
-### Order Service (identity, orders, saga, JWT signing)
+The gateway calls Inventory and Ollama with the Node.js global `fetch`; it does not depend on
+`axios`, `@nestjs/axios` or `ioredis`.
+
+### Order Service (identity, orders, JWT signing, `ORDER_CREATED` publisher)
 
 ```powershell
 npm install @nestjs/jwt@^10 mongoose@^8 kafkajs@^2.2 bcryptjs@^2.4 --workspace=@orderflow/order-service
@@ -54,6 +56,9 @@ npm install mongoose@^8 kafkajs@^2.2 --workspace=@orderflow/payment-service
 ```powershell
 npm install mongoose@^8 kafkajs@^2.2 --workspace=@orderflow/notification-service
 ```
+
+`kafkajs` is present in several workspace manifests for compatibility, but only Order and
+Notification use Kafka in the current implementation.
 
 ## 4. Backend test tooling (all five backend services)
 
@@ -103,12 +108,12 @@ KRaft.
 
 ## 8. Git commands (identity and GitHub push)
 
-The repository already exists at the project root with five commits. Use your GitHub identity:
+The repository already exists at the project root with an established history. Use your own GitHub
+identity:
 
 ```powershell
-cd "C:\Users\ashis\OneDrive\Desktop\Project Ecommerce"
-git config user.name "kashyap801"
-git config user.email "ashish801kashyap@gmail.com"
+git config user.name "<your-name>"
+git config user.email "<you@example.com>"
 git remote add origin https://github.com/kashyap801/orderflow.git
 git push -u origin main
 git log --oneline --decorate

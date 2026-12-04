@@ -1,6 +1,9 @@
 # Payment Service
 
-Owns `payments` and transaction history. No real gateway integration.
+Owns `payments` and embedded refund/history data. No real gateway integration.
 
-Planned modules: simulated authorize/capture, simulated refund, idempotency by `orderId`, outbox relay,
-Kafka consumer for `payment.processing.requested` / `payment.refund.requested`.
+Implemented: simulated capture and failure, idempotency by unique `idempotencyKey`, full/partial
+refunds and status history.
+
+Deferred future enhancements: outbox relay and Kafka consumers for `payment.processing.requested`
+and `payment.refund.requested`.

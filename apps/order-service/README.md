@@ -1,7 +1,10 @@
 # Order Service
 
-Owns identity (`users`) and orders. Acts as the **saga orchestrator**.
+Owns identity (`users`) and orders (`orders`).
 
-Planned modules: auth (register/login), orders, order state machine, saga handlers, outbox relay,
-idempotency, Mongoose repository layer (orders with embedded items), Kafka consumers for
-inventory/payment events.
+Implemented: register/login with JWT issuance, orders with embedded items and status history,
+guarded status transitions, server-side price lookup from Inventory, and the `ORDER_CREATED` Kafka
+publisher.
+
+Deferred future enhancements: saga orchestration, outbox relay and Kafka consumers for
+inventory/payment events. Checkout currently uses synchronous REST.

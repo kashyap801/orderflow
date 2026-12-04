@@ -1,7 +1,8 @@
 # API documentation
 
-**Status:** Phase 3 domain APIs are implemented. Auth (`401`/`403`), rate limiting (`429`) and Kafka
-workflows are deferred; `authorization` and `x-user-id` headers are forwarded but not verified.
+**Status:** Phase 3 domain APIs are implemented together with gateway JWT verification and simple
+`ADMIN` enforcement (`401`/`403`). Rate limiting (`429`) and the broader Kafka workflow are deferred;
+only the `ORDER_CREATED` event is active.
 
 ## 1. Conventions
 
@@ -15,8 +16,10 @@ workflows are deferred; `authorization` and `x-user-id` headers are forwarded bu
 - Validation: DTOs use `whitelist` + `forbidNonWhitelisted` + implicit transform. Unknown fields
   are rejected. Order requests may contain only `userId` and `items[].{productId,quantity}`;
   client prices and totals are not accepted.
-- Auth integration point: `Authorization: Bearer <token>` and `X-User-Id` are forwarded to domain
-  services. There is no token verification, RBAC or ownership enforcement in Phase 3.
+- Auth: the gateway verifies `Authorization: Bearer <token>` on protected routes, forwards
+  `x-user-id` / `x-user-role` to domain services, and requires `ADMIN` for product changes.
+  Fine-grained ownership checks are not implemented. The assistant route is protected but does not
+  require `ADMIN`.
 - Idempotency: Payment uses a required `idempotencyKey` in the request body. There is no generic
   `Idempotency-Key` header support yet.
 - Swagger UI: `<service>/api/v1/docs`; OpenAPI JSON: `<service>/api/v1/docs-json`.
@@ -25,13 +28,15 @@ workflows are deferred; `authorization` and `x-user-id` headers are forwarded bu
 
 | Gateway prefix | Target | Upstream path |
 | --- | --- | --- |
+| `/api/v1/auth` | Order Service (3001) | unchanged |
 | `/api/v1/orders` | Order Service (3001) | unchanged |
 | `/api/v1/inventory` | Inventory Service (3002) | `/api/v1` + suffix (strips `inventory`) |
 | `/api/v1/payments` | Payment Service (3003) | unchanged |
 | `/api/v1/notifications` | Notification Service (3004) | unchanged |
 
-Unreachable upstreams return `502` with `code: "BAD_GATEWAY"`. Gateway health, docs and the two
-gateway introspection routes are served locally and are not proxied.
+Unreachable upstreams return `502` with `code: "BAD_GATEWAY"`. Gateway health, docs, the two
+gateway introspection routes and `/api/v1/assistant/chat` are served locally and are not proxied.
+The assistant calls Inventory server-side and only calls local Ollama from the gateway.
 
 ## 3. Endpoint inventory
 
@@ -42,9 +47,38 @@ All paths are relative to `/api/v1`. Query parameters for list endpoints: `page`
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/gateway/routes` | Returns the four live proxy routes |
-| `GET` | `/gateway/auth-context` | Shows resolved `userId` / `hasBearerToken`; no verification |
+| `GET` | `/gateway/routes` | Returns the five live proxy routes |
+| `GET` | `/gateway/auth-context` | Echoes `x-user-id` / `x-user-role` request headers (public diagnostic; no token verification) |
+| `POST` | `/assistant/chat` | Protected local assistant; ranks real Inventory products |
 | `GET` | `/health`, `/health/ready` | Liveness / readiness |
+
+`POST /assistant/chat` accepts only `{ "message": string }` (2–500 characters after trimming). It
+returns `{ answer, products, provider, degraded }` inside the standard success envelope. `products`
+contains at most three active products copied from Inventory; model-returned IDs are validated
+against that candidate set, so the model cannot invent prices or availability. `provider` is
+`ollama` or `fallback`; `degraded` is `true` only when Ollama was configured but failed. An empty
+catalogue yields `products: []` with an honest answer. An Inventory failure yields `502` with
+`code: "BAD_GATEWAY"`.
+
+#### Assistant price constraints
+
+The assistant recognizes explicit min/max price bounds in the shopper message:
+
+- `₹` / `INR` and `$` / `USD` are converted to integer `priceCents` (100 minor units per major
+  unit). No FX conversion is attempted; `₹3,000` is `300000` and `$30` is `3000`.
+- Strict maximums: `under`, `below`, `less than`, `cheaper than`, `<`.
+- Inclusive maximums: `at most`, `up to`, `no more than`, `not over`, `max(imum)`, `<=`,
+  `or less`, `or below`, `or cheaper`.
+- Strict minimums: `over`, `above`, `more than`, `>`.
+- Inclusive minimums: `at least`, `no less than`, `min(imum)`, `>=`, `or more`, `or above`.
+- A currency-less amount such as `under 3000` or mixed currencies such as `under ₹3,000 or $30`
+  are ambiguous. No filter is applied and the answer includes
+  `Currency was ambiguous, so no price filter was applied.`
+- Explicit currency amounts are stripped from catalogue search and ranking tokens, so prices do
+  not drive text matching.
+- Deterministic filtering runs **before** Ollama or fallback ranking. A model cannot rank or return
+  a product that fails the parsed constraints. If filtering removes every candidate, the assistant
+  returns an honest no-match answer without calling a provider.
 
 ### Order Service
 
@@ -154,6 +188,9 @@ Each service also exposes `GET /health` and `GET /health/ready`.
   message: 'Your order was created.',
   metadata?: { orderId: 'order-1' }
 }
+
+// POST /assistant/chat — protected gateway-local route
+{ message: 'I need a quiet wireless mouse under $30' }
 ```
 
 Order totals are computed as `sum(priceCents from Inventory * quantity)` and stored as integer
@@ -184,6 +221,26 @@ minor units (`totalAmount`, `unitPriceCents`, `lineTotalCents`). A client that s
   },
   "correlationId": "uuid"
 }
+
+// POST /assistant/chat → 200
+{
+  "data": {
+    "answer": "Here are catalog matches for \"I need a quiet wireless mouse under $30\" (1 result). Prices and stock are from Inventory.",
+    "products": [{
+      "_id": "uuid",
+      "name": "Wireless Mouse",
+      "sku": "MOUSE-001",
+      "description": "Quiet wireless mouse",
+      "priceCents": 2499,
+      "availableQuantity": 12,
+      "reservedQuantity": 0,
+      "active": true
+    }],
+    "provider": "ollama",
+    "degraded": false
+  },
+  "correlationId": "uuid"
+}
 ```
 
 `GET /health/ready` returns `503` with the standard error envelope when a required dependency is
@@ -200,4 +257,4 @@ unavailable. Redis and Kafka are checked only when `REDIS_ENABLED` / `KAFKA_ENAB
 | 502 | Gateway could not reach an upstream service |
 | 500 / 503 | Unexpected error / dependency unavailable (safe message only) |
 
-`401`, `403` and `429` are reserved for the future auth and rate-limiting phases.
+`401` / `403` are used by gateway JWT and role checks. `429` is reserved for future rate limiting.
