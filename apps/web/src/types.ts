@@ -23,6 +23,13 @@ export interface Product {
   active: boolean;
 }
 
+export interface AssistantChatResult {
+  answer: string;
+  products: Product[];
+  provider: 'ollama' | 'fallback';
+  degraded: boolean;
+}
+
 export interface Paginated<T> {
   items: T[];
   total: number;

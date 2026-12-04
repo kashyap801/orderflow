@@ -1,3 +1,5 @@
+import type { AssistantChatResult } from '../types';
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -17,11 +19,22 @@ interface ErrorEnvelope {
 }
 
 let authToken: string | undefined;
+let unauthorizedHandler: (() => void) | undefined;
 
 export function setAuthToken(token?: string): void {
   authToken = token;
 }
 
+export function setUnauthorizedHandler(handler?: () => void): void {
+  unauthorizedHandler = handler;
+}
+
+export function assistantChat(message: string): Promise<AssistantChatResult> {
+  return api<AssistantChatResult>('/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message }),
+  });
+}
 const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -40,6 +53,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const payload: unknown = text.length > 0 ? JSON.parse(text) : undefined;
 
   if (!response.ok) {
+    if (response.status === 401) unauthorizedHandler?.();
     const error = payload as ErrorEnvelope | undefined;
     const message = Array.isArray(error?.message)
       ? error.message.join(', ')

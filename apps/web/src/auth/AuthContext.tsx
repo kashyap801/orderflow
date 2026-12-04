@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api, setAuthToken } from '../api/client';
+import { api, setAuthToken, setUnauthorizedHandler } from '../api/client';
 import type { AuthResult, PublicUser, Role } from '../types';
 
 const TOKEN_KEY = 'orderflow.token';
@@ -72,6 +72,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthToken(undefined);
     setUser(undefined);
   }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(logout);
+    return () => setUnauthorizedHandler(undefined);
+  }, [logout]);
 
   const value = useMemo<AuthState>(
     () => ({ ...(user === undefined ? {} : { user }), login, register, logout }),
