@@ -14,6 +14,7 @@ import { plainToInstance } from 'class-transformer';
 
 const NODE_ENVIRONMENTS = ['development', 'test', 'production'] as const;
 const LOG_LEVELS = ['error', 'warn', 'info', 'debug', 'verbose'] as const;
+const ASSISTANT_PROVIDERS = ['ollama', 'fallback'] as const;
 
 function integer(defaultValue: number) {
   return ({ value }: { value: unknown }): number => {
@@ -180,6 +181,32 @@ export class EnvironmentVariables {
   @IsString()
   @MinLength(1)
   KAFKA_CONSUMER_GROUP_ID = 'orderflow-notification';
+
+  @IsOptional()
+  @IsEnum(ASSISTANT_PROVIDERS)
+  ASSISTANT_PROVIDER: (typeof ASSISTANT_PROVIDERS)[number] = 'ollama';
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  OLLAMA_BASE_URL = 'http://localhost:11434';
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  OLLAMA_MODEL = 'qwen2.5:1.5b';
+
+  @Transform(integer(3000))
+  @IsInt()
+  @Min(100)
+  @Max(30000)
+  OLLAMA_TIMEOUT_MS = 3000;
+
+  @Transform(integer(3000))
+  @IsInt()
+  @Min(100)
+  @Max(30000)
+  ASSISTANT_CATALOG_TIMEOUT_MS = 3000;
 }
 
 export function validateEnvironment(raw: Record<string, unknown>): EnvironmentVariables {
@@ -187,11 +214,37 @@ export function validateEnvironment(raw: Record<string, unknown>): EnvironmentVa
     enableImplicitConversion: false,
   });
   const errors = validateSync(environment, { forbidUnknownValues: false });
+  const details = errors.flatMap((error) => Object.values(error.constraints ?? {}));
 
-  if (errors.length > 0) {
-    const details = errors.flatMap((error) => Object.values(error.constraints ?? {}));
+  if (
+    environment.ASSISTANT_PROVIDER === 'ollama' &&
+    !isSafeOllamaBaseUrl(environment.OLLAMA_BASE_URL)
+  ) {
+    details.push('OLLAMA_BASE_URL must be a safe http(s) origin without credentials or a path');
+  }
+
+  if (details.length > 0) {
     throw new Error(`Invalid environment configuration: ${details.join('; ')}`);
   }
 
   return environment;
+}
+
+function isSafeOllamaBaseUrl(value: string): boolean {
+  if (value !== value.trim()) return false;
+
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.hostname.length > 0 &&
+      url.username === '' &&
+      url.password === '' &&
+      (url.pathname === '' || url.pathname === '/') &&
+      url.search === '' &&
+      url.hash === ''
+    );
+  } catch {
+    return false;
+  }
 }

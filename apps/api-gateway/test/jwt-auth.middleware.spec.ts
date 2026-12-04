@@ -78,6 +78,16 @@ describe('JwtAuthMiddleware', () => {
     expect(headers['x-user-role']).toBe('USER');
   });
 
+  it('requires a token for the assistant chat route', () => {
+    const response = responseMock();
+    const next = jest.fn() as unknown as NextFunction;
+
+    middleware.use(requestMock('/api/v1/assistant/chat', 'POST').request, response, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(401);
+  });
+
   it('allows a USER to read products but blocks product creation', () => {
     const read = requestMock('/api/v1/inventory/products', 'GET', `Bearer ${token()}`);
     const create = requestMock('/api/v1/inventory/products', 'POST', `Bearer ${token()}`);

@@ -246,6 +246,11 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:3004
       REDIS_ENABLED: 'false'
       KAFKA_ENABLED: 'false'
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-fallback}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+      OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-3000}
+      ASSISTANT_CATALOG_TIMEOUT_MS: ${ASSISTANT_CATALOG_TIMEOUT_MS:-3000}
     ports:
       - '${PORT_API_GATEWAY:-3000}:3000'
     depends_on:
@@ -259,6 +264,8 @@ services:
         condition: service_healthy
     networks:
       - orderflow
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     healthcheck:
       test:
         - CMD-SHELL

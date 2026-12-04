@@ -62,6 +62,13 @@ npm run dev:down      # stop and remove containers/networks
 MongoDB must run as a **replica set** because Mongoose multi-document transactions and the future
 outbox relay require it:
 
+The gateway's optional AI assistant defaults to the deterministic fallback provider, so Compose does
+not require Ollama. To enable local semantic ranking, set `ASSISTANT_PROVIDER=ollama`; no Ollama
+container is added. Compose passes gateway variables `ASSISTANT_PROVIDER`, `OLLAMA_BASE_URL`,
+`OLLAMA_MODEL`, `OLLAMA_TIMEOUT_MS` and `ASSISTANT_CATALOG_TIMEOUT_MS`, with `host.docker.internal`
+mapped to the host gateway. On Linux, bind Ollama to `0.0.0.0:11434` so it accepts container
+traffic. The React UI never calls Ollama directly.
+
 The service containers deliberately ignore the host-side `MONGODB_URI_*` values from `.env`, which
 point at `localhost`. Compose uses separate `MONGODB_URI_*_COMPOSE` variables with internal
 `mongodb://mongo:27017/...` defaults, so copying `.env.example` to `.env` cannot break container
