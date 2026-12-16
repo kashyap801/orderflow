@@ -90,7 +90,7 @@ The assistant recognizes explicit min/max price bounds in the shopper message:
 | `GET` | `/orders/:id` | 200 | Order with embedded items and totals |
 | `GET` | `/orders/:id/history` | 200 | `history[]` list |
 | `PATCH` | `/orders/:id/status` | 200 | Guarded transition with optional `note` |
-| `PATCH` | `/orders/:id/payment-status` | 200 | Update `paymentStatus` |
+| `PATCH` | `/orders/:id/payment-status` | 200 | Verified sync: body `{ paymentId }`; the order service fetches the payment with the caller JWT, validates ownership, order, amount and currency, then derives `paymentStatus` from the payment record |
 | `POST` | `/orders/:id/cancel` | 200 | Cancel from `PENDING`, `CONFIRMED` or `PROCESSING` |
 
 Order statuses: `PENDING`, `CONFIRMED`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`, `FAILED`.

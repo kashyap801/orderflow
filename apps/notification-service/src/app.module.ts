@@ -6,10 +6,32 @@ import { NOTIFICATION_MODEL, notificationModelFactory } from './notifications/no
 import { NotificationsController } from './notifications/notifications.controller';
 import { NotificationsService } from './notifications/notifications.service';
 
+const NOTIFICATION_REQUIRED_INDEXES = [
+  {
+    collection: 'notifications',
+    name: 'notificationId_1',
+    keys: { notificationId: 1 },
+    unique: true,
+  },
+  {
+    collection: 'notifications',
+    name: 'eventId_1',
+    keys: { eventId: 1 },
+    unique: true,
+    sparse: true,
+  },
+  {
+    collection: 'notifications',
+    name: 'userId_1_createdAt_-1',
+    keys: { userId: 1, createdAt: -1 },
+  },
+] as const;
+
 @Module({
   imports: [
     FoundationModule.forRoot({
       mongodbUriKey: 'MONGODB_URI_NOTIFICATION',
+      requiredIndexes: NOTIFICATION_REQUIRED_INDEXES,
     }),
   ],
   controllers: [NotificationsController],

@@ -2,10 +2,11 @@
 
 Each decision: context → decision → trade-off. Revise here when implementation changes.
 
-> **Simplified scope:** ADR-005, ADR-006, ADR-012, ADR-016 and ADR-017 describe deferred advanced
-> patterns. ADR-008, ADR-010, ADR-013, ADR-015, ADR-018 and ADR-019 are partly or wholly reference
-> designs. These explanations are retained as future-design reference only. Current choices are
-> summarised in [simple-architecture.md](simple-architecture.md).
+> **Simplified scope:** ADR-005, ADR-012 and ADR-016 describe deferred advanced patterns. ADR-006
+> (Order Service outbox) and ADR-017 (transactions) are implemented for order creation; their
+> Inventory/Payment and saga extensions remain deferred. ADR-008, ADR-010, ADR-013, ADR-015,
+> ADR-018 and ADR-019 are partly or wholly reference designs. Current choices are summarised in
+> [simple-architecture.md](simple-architecture.md).
 
 ### ADR-001 — npm workspaces monorepo
 
@@ -44,12 +45,13 @@ with explicit state machine and guarded transitions; services would publish fact
 pure choreography. Mitigated by keeping logic in a state machine + small handlers, not one giant
 class. **Current status:** not implemented; checkout uses synchronous REST.
 
-### ADR-006 — Transactional outbox with polling relay (deferred)
+### ADR-006 — Transactional outbox with polling relay (implemented in Order Service)
 
-**Context:** avoid losing events between DB commit and Kafka publish. **Decision (future):** outbox
-collection + relay polling with a `lockedUntil` lease (~1 s), no Debezium.
+**Context:** avoid losing events between DB commit and Kafka publish. **Decision:** outbox collection
++ relay polling with a `lockedUntil` lease (~1 s), no Debezium.
 **Trade-off:** simple and dependency-free; slightly higher latency and DB polling load vs CDC.
-**Current status:** not implemented; the single `ORDER_CREATED` event is published directly.
+**Current status:** implemented in Order Service for `ORDER_CREATED`; Inventory and Payment
+publishing remain deferred. Delivery is at-least-once, so consumers must deduplicate by `eventId`.
 
 ### ADR-007 — Atomic document update for concurrency
 
@@ -124,14 +126,14 @@ released; a failed refund restores `CONFIRMED`. The design includes `payment.ref
 **Current status:** not implemented; cancellation is a guarded status transition with simulated
 payment/refund APIs called by the client.
 
-### ADR-017 — MongoDB replica set for transactions (deferred design)
+### ADR-017 — MongoDB replica set for transactions (implemented for Order outbox)
 
-**Context:** the planned saga needs atomic state change + outbox insert per service. **Decision
-(future):** use Mongoose sessions / multi-document transactions; local Compose runs MongoDB as a
-single-node replica set `rs0`, hosted uses Atlas M10+ (verify tier support before choosing a cheaper
-tier). **Trade-off:** slightly more setup than a standalone mongod, but atomicity without distributed
-transactions. **Current status:** the replica set is kept for Atlas parity and future work; current
-code does not use multi-document transactions.
+**Context:** the planned saga needs atomic state change + outbox insert per service. **Decision:**
+use Mongoose sessions / multi-document transactions; local Compose runs MongoDB as a single-node
+replica set `rs0`, hosted uses Atlas M10+ (verify tier support before choosing a cheaper tier).
+**Trade-off:** slightly more setup than a standalone mongod, but atomicity without distributed
+transactions. **Current status:** the Order Service uses `DatabaseService.withTransaction` for order
+creation plus its outbox insert; other services still use single-document writes.
 
 ### ADR-018 — Embed 1:few owned data
 

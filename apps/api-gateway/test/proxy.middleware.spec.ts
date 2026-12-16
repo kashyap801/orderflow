@@ -52,6 +52,34 @@ describe('ProxyMiddleware unit rules', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('never proxies internal reservation routes', async () => {
+    const middleware = new ProxyMiddleware(config(urls), new AppLogger('Test'));
+    const next = jest.fn() as unknown as NextFunction;
+
+    await middleware.use(
+      requestMock('/api/v1/internal/inventory/reservations', 'POST'),
+      responseMock(),
+      next,
+    );
+
+    expect(next).toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('never lets a proxied prefix smuggle an internal route upstream', async () => {
+    const middleware = new ProxyMiddleware(config(urls), new AppLogger('Test'));
+    const next = jest.fn() as unknown as NextFunction;
+
+    await middleware.use(
+      requestMock('/api/v1/inventory/internal/inventory/reservations', 'POST'),
+      responseMock(),
+      next,
+    );
+
+    expect(next).toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('forwards inventory requests to the upstream API path with query string', async () => {
     fetchMock.mockResolvedValue({
       status: 200,
@@ -115,5 +143,57 @@ describe('ProxyMiddleware unit rules', () => {
     expect(response.json).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'BAD_GATEWAY', correlationId: 'gateway-id' }),
     );
+  });
+
+  it.each([
+    ['raw backslash', '/api/v1/inventory/internal\\inventory\\reservations'],
+    ['encoded backslash', '/api/v1/inventory/internal%5cinventory%5creservations'],
+    ['encoded internal segment', '/api/v1/inventory/%69nternal/inventory/reservations'],
+    ['encoded slash', '/api/v1/inventory/foo%2f..%2finternal/inventory/reservations'],
+    ['encoded traversal', '/api/v1/inventory/%2e%2e/internal/inventory/reservations'],
+    ['literal traversal', '/api/v1/inventory/../internal/inventory/reservations'],
+  ])('refuses %s smuggling attempts', async (_label, url) => {
+    const middleware = new ProxyMiddleware(config(urls), new AppLogger('Test'));
+    const next = jest.fn() as unknown as NextFunction;
+
+    await middleware.use(requestMock(url, 'POST'), responseMock(), next);
+
+    expect(next).toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['GET', 'POST', 'PUT', 'DELETE'])(
+    'refuses backslash internal smuggling for %s',
+    async (method) => {
+      const middleware = new ProxyMiddleware(config(urls), new AppLogger('Test'));
+      const next = jest.fn() as unknown as NextFunction;
+
+      await middleware.use(
+        requestMock('/api/v1/inventory/internal\\inventory\\reservations', method),
+        responseMock(),
+        next,
+      );
+
+      expect(next).toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still forwards ordinary inventory and product routes', async () => {
+    fetchMock.mockResolvedValue({
+      status: 200,
+      headers: new Map([['content-type', 'application/json']]),
+      text: async () => JSON.stringify({ data: { ok: true }, correlationId: 'upstream' }),
+    });
+    const middleware = new ProxyMiddleware(config(urls), new AppLogger('Test'));
+
+    await middleware.use(
+      requestMock('/api/v1/inventory/products/p-1', 'GET'),
+      responseMock(),
+      jest.fn() as unknown as NextFunction,
+    );
+
+    const [target] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(target).toBe('http://inventory/api/v1/products/p-1');
   });
 });

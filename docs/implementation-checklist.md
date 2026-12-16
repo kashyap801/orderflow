@@ -50,7 +50,7 @@ Update this file as work progresses. Each phase ends with a verification step.
 - [x] Unit, integration and API tests for all five deployables (insufficient stock, duplicate payments, inventory concurrency, order cancellation)
 - [x] Shared `deploy/Dockerfile` with `SERVICE` build arg; Compose wires all four services + gateway
 - [x] README, architecture, API and deployment docs updated for Phase 3
-- [ ] Kafka commands/consumers beyond `ORDER_CREATED`, saga orchestration, outbox relay and distributed workflow (deferred)
+- [ ] Kafka commands/consumers beyond `ORDER_CREATED`, saga orchestration, Inbox and distributed workflow (deferred)
 - [x] Gateway JWT verification and basic `ADMIN` role checks
 - [ ] Redis rate limiting (deferred; product-read cache is implemented)
 - [x] React frontend (implemented in the current track)
@@ -72,7 +72,7 @@ This is the approved short scope. Older Phase 4–7 sections below remain as ref
 ## Phase 4 — Distributed systems (reference only)
 
 - [ ] `@orderflow/contracts`: envelopes and payload types for all topics
-- [ ] Outbox collection + lease-based relay in each publishing service
+- [x] Outbox collection + lease-based relay in Order Service; Inventory/Payment publishing deferred
 - [ ] Saga handlers with guarded state transitions and compensations
 - [ ] Idempotent consumers, retry topics and DLQ
 - [ ] Duplicate-order, duplicate-event and concurrent-reservation handling through events

@@ -1,11 +1,12 @@
 # Database design
 
-> **Current scope:** active collections are `users`, `orders` (with embedded history), `products`,
-> `payments` and `notifications`. The `outbox`, `processed_events`, `reservations`,
-> `order_status_history` and saga-related structures below are **deferred reference designs** and are
-> not implemented. See [simple-architecture.md](simple-architecture.md) for current behavior.
+> **Current scope:** active collections are `users`, `orders` (with embedded history), `outbox`
+> (Order Service only), `products`, `payments` and `notifications`. The `processed_events`,
+> `reservations`, `order_status_history` and saga-related structures below are **deferred reference
+> designs** and are not implemented. See [simple-architecture.md](simple-architecture.md) for current
+> behavior.
 
-**Status:** implemented core schemas plus deferred reference sections.
+**Status:** implemented core schemas plus the Order Service outbox, with deferred reference sections.
 
 ## 1. Ownership rules
 
@@ -24,8 +25,8 @@
   appropriate. Unique rules are real MongoDB indexes, not application-only checks.
 - Soft deletes are not used: products are deactivated with `active=false`, and cancellation is an
   order status transition.
-- Multi-document transactions are **not used**. The replica set is kept for Atlas parity and future
-  transactional work (ADR-017).
+- Multi-document transactions are used **only by Order Service** for order creation plus its outbox
+  insert (ADR-017). Other services still perform single-document writes.
 
 ## 2. Logical ownership map
 
@@ -44,7 +45,8 @@ erDiagram
 Relationships drawn between services are **logical only**. `ORDER_ITEMS`, `ORDER_HISTORY`, `STOCK`,
 `REFUNDS` and `PAYMENT_HISTORY` are embedded subdocuments, not separate collections.
 
-`RESERVATIONS`, `OUTBOX` and `PROCESSED_EVENTS` are part of the deferred design in sections 5–7.
+`OUTBOX` is implemented for the Order Service (section 5). `RESERVATIONS` and `PROCESSED_EVENTS` are
+part of the deferred design in sections 6–7.
 
 ## 3. Implemented collections
 
@@ -70,6 +72,7 @@ Relationships drawn between services are **logical only**. `ORDER_ITEMS`, `ORDER
 | `status` | string enum | `PENDING`, `CONFIRMED`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`, `FAILED` |
 | `paymentStatus` | string enum | `PENDING`, `SUCCESS`, `FAILED`, `REFUNDED`, `PARTIALLY_REFUNDED` |
 | `history` | array of subdocuments | embedded `{ status, note?, at }` entries |
+| `paymentAudit` | array of subdocuments | embedded `{ paymentId, status, source, at }` entries; additive, optional for orders created before this field, no migration required |
 | `createdAt`, `updatedAt` | Date | timestamps |
 
 Indexes: unique `{ orderId: 1 }`, `{ userId: 1, createdAt: -1 }` and `{ status: 1, createdAt: -1 }`.
@@ -154,46 +157,61 @@ if (updated === null) throw new InsufficientStockError(id);
 Schema `min: 0` validators plus the `{ availableQuantity: { $gte: quantity } }` filter prevent
 overselling under concurrent requests. Redis locks are never the source of truth (ADR-007).
 
-## 5. Deferred reference: `outbox` (Order, Inventory and Payment)
+## 5. `outbox` (Order Service; Inventory and Payment deferred)
 
-**Not implemented.** The `ORDER_CREATED` event is published directly after the order is saved. This
-section is retained for the future Transactional Outbox design.
+Implemented in the Order Service. `OrdersService.create` inserts the order and its `ORDER_CREATED`
+envelope in one MongoDB transaction; `OutboxRelay` publishes asynchronously through `KafkaService`.
+Inventory and Payment keep the same design for a later increment.
 
 | Field | Type | Validation / notes |
 | --- | --- | --- |
-| `_id` | string UUID | PK |
+| `_id` | string UUID | PK; equals `eventId` |
+| `eventId` | string UUID | required, max 128 |
 | `topic` | string | required, max 128 |
 | `eventType` | string | required, max 128 |
-| `partitionKey` | string | required (usually `orderId`) |
-| `aggregateId` | string UUID | required |
-| `payload` | object | required, full event envelope |
-| `correlationId` | string UUID | required |
-| `published` | boolean | required, default `false` |
-| `publishedAt` | Date | optional |
-| `lockedUntil` | Date | optional, relay lease |
-| `attempts` | number | required, default 0 |
-| `lastError` | string | optional |
+| `version` | number | required, min 1 |
+| `aggregateId` | string | required, max 128 (usually `orderId`) |
+| `partitionKey` | string | required, max 128 (usually `orderId`) |
+| `correlationId` | string | required, max 128 |
+| `causationId` | string | optional, max 128 |
+| `occurredAt` | Date | required; event time used for ordering |
+| `envelope` | object | required, full `EventEnvelope`, published verbatim |
+| `status` | string enum | `PENDING`, `PUBLISHING`, `PUBLISHED`; default `PENDING` |
+| `attempts` | number | required, default 0; incremented on claim |
+| `availableAt` | Date | required; backoff gate for the next claim |
+| `lockedUntil` | Date | optional; relay lease while `PUBLISHING` |
+| `claimedBy` | string | optional; per-claim token |
+| `lastError` | string | optional, max 2000 |
+| `lastAttemptAt` | Date | optional |
+| `publishedAt` | Date | optional; set only on `PUBLISHED` |
 
 Indexes:
 
-- Partial index `{ published: 1, createdAt: 1 }` with `partialFilterExpression: { published: false }`.
-- Index `{ lockedUntil: 1 }` for lease recovery.
+- `{ status: 1, availableAt: 1, createdAt: 1 }` for the claim scan.
+- `{ status: 1, lockedUntil: 1 }` for expired-lease recovery.
+- `{ aggregateId: 1, createdAt: 1 }` for debugging and per-aggregate ordering.
 
-Relay claim (a `lockedUntil` lease lets multiple relay instances run safely):
+Relay claim (atomic conditional update with a lease):
 
 ```ts
-const job = await OutboxModel.findOneAndUpdate(
+const event = await OutboxModel.findOneAndUpdate(
   {
-    published: false,
-    $or: [{ lockedUntil: { $exists: false } }, { lockedUntil: { $lt: new Date() } }],
+    status: { $in: ['PENDING', 'PUBLISHING'] },
+    availableAt: { $lte: new Date() },
+    $or: [{ lockedUntil: { $exists: false } }, { lockedUntil: { $lte: new Date() } }],
   },
-  { $set: { lockedUntil: new Date(Date.now() + 10_000) } },
-  { sort: { createdAt: 1 } },
+  {
+    $set: { status: 'PUBLISHING', lockedUntil: new Date(Date.now() + leaseMs), claimedBy: token },
+    $inc: { attempts: 1 },
+  },
+  { sort: { createdAt: 1 }, new: true },
 );
 ```
 
-After Kafka ack, set `published: true`, `publishedAt`, increment `attempts`, clear `lockedUntil`.
-A crashed relay is recovered when the lease expires. No event would be silently dropped.
+After Kafka acks, the row becomes `PUBLISHED` with `publishedAt`; a failure returns it to `PENDING`
+with `lastError` and an exponential-backoff `availableAt`. Finalization is conditional on
+`claimedBy`, so a crashed relay's lease can be reclaimed. Published rows are not automatically
+deleted yet; retention cleanup is deferred.
 
 ## 6. Deferred reference: `processed_events` (all consumers)
 
@@ -233,18 +251,18 @@ Indexes:
 Expired reservations would be retained for audit; a partial TTL index could be added later for
 cleanup.
 
-## 8. Deferred reference: transaction boundaries
+## 8. Transaction boundaries
 
-**Not implemented.** In the future saga/outbox design, each `session.withTransaction()` would wrap
-exactly one service's work:
+**Implemented for order creation.** `OrdersService.create` wraps the `orders` insert and the
+`outbox` append in one `session.withTransaction()`:
 
-1. Order create → insert `orders` + `outbox` documents.
-2. Reservation → `$inc` product stock + insert `reservations` + `outbox`.
-3. Payment capture/refund → update `payments` + append embedded transaction + `outbox`.
-4. Consumer handling → update own document(s) + insert `processed_events`.
+1. Order create → insert `orders` + `outbox` documents (implemented).
+2. Reservation → `$inc` product stock + insert `reservations` + `outbox` (deferred).
+3. Payment capture/refund → update `payments` + append embedded transaction + `outbox` (deferred).
+4. Consumer handling → update own document(s) + insert `processed_events` (deferred).
 
-Kafka offset commit would happen after the Mongo transaction commits; the dedupe index would close
-the crash window between them.
+The outbox relay publishes after the transaction commits, so Kafka is never called inside the
+transaction. The remaining boundaries arrive with the saga and Inbox work.
 
 ## 9. Schema/index bootstrapping
 

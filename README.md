@@ -8,11 +8,11 @@
 
 > **Current implementation:** Four domain services (Order, Inventory, Payment, Notification) and the
 > API Gateway are runnable with independent MongoDB databases, Swagger, tests and Docker Compose.
-> The current simplified additions are JWT login, one Kafka notification event, Redis product caching,
-> a gateway-local AI shopping assistant with deterministic fallback and optional local Ollama, and a
-> React storefront. Saga orchestration, Transactional Outbox, DLQ, retry topics, rate limiting
-> and distributed transactions are documented as future enhancements in the reference docs and are
-> not implemented.
+> The current simplified additions are JWT login, the `ORDER_CREATED` Kafka notification, a
+> transactional outbox in Order Service, Redis product caching, a gateway-local AI shopping assistant
+> with deterministic fallback and optional local Ollama, and a React storefront. Saga orchestration,
+> DLQ, consumer retry topics, rate limiting and distributed transactions are documented as future
+> enhancements in the reference docs and are not implemented.
 
 ---
 
@@ -230,13 +230,14 @@ Current implementation:
 
 Reference designs for future enhancements (not implemented):
 
-- [Database design](docs/database-design.md) — current schemas plus deferred outbox/reservation designs
-- [Event-driven architecture](docs/event-driven-architecture.md) — only `ORDER_CREATED` is active
+- [Database design](docs/database-design.md) — current schemas plus the implemented Order outbox and deferred reservation designs
+- [Event-driven architecture](docs/event-driven-architecture.md) — `ORDER_CREATED` plus its outbox relay are active
 - [Order lifecycle and saga](docs/order-lifecycle.md) — REST status flow plus deferred saga design
 
 ## 10. Future enhancements (documented, not implemented)
 
-The reference docs and checklist retain the designs for Saga orchestration, Transactional Outbox,
-retry topics, DLQ, distributed transactions, refresh tokens, rate limiting, OpenTelemetry, read
-replicas, real payment providers, Kubernetes manifests and service meshes. These are planned
-enhancements only; the simplified behavior described above is the implemented scope.
+The reference docs and checklist retain the designs for Saga orchestration, outbox support in
+Inventory and Payment, consumer retry topics, DLQ, distributed transactions, refresh tokens, rate
+limiting, OpenTelemetry, read replicas, real payment providers, Kubernetes manifests and service
+meshes. These are planned enhancements only; the simplified behavior described above is the
+implemented scope.

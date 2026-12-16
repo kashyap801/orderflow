@@ -4,9 +4,10 @@
 > This document keeps the fuller boundary and data-ownership detail.
 
 **Status:** Phase 3 core REST services are implemented and verified. The current additions are JWT
-auth, one Kafka notification event, Redis product caching and a React frontend. Saga orchestration,
-Transactional Outbox, DLQ, retry topics, rate limiting and distributed transactions remain
-**future enhancements**; their designs are retained in the reference docs.
+auth, the `ORDER_CREATED` Kafka notification, a transactional outbox in Order Service, Redis product
+caching and a React frontend. Saga orchestration, DLQ, consumer retry topics, rate limiting and
+distributed transactions remain **future enhancements**; their designs are retained in the reference
+docs.
 
 ## 1. Context and goals
 
@@ -23,7 +24,7 @@ OrderFlow splits a storefront into four domain microservices plus an edge gatewa
 | Service | Bounded context | Owns now | Future / deferred work (reference) |
 | --- | --- | --- | --- |
 | API Gateway | Edge / API composition | No business DB; JWT verification, basic roles, routing and correlation | Redis rate-limit counters (not implemented) |
-| Order Service | Identity + orders | `users`, `orders` (embedded items, status history), `ORDER_CREATED` publisher | `outbox`, `processed_events`, saga state (not implemented) |
+| Order Service | Identity + orders | `users`, `orders` (embedded items, status history), `outbox`, transactional `ORDER_CREATED` publisher | `processed_events`, saga state (not implemented) |
 | Inventory Service | Catalogue + stock | `products` (price, `availableQuantity`, `reservedQuantity`, active flag) | `inventory_reservations`, `outbox`, `processed_events`, expiry worker (not implemented) |
 | Payment Service | Money movement (simulated) | `payments` (status, refunds, history, `idempotencyKey`) | `payment_transactions`, `outbox`, `processed_events` (not implemented) |
 | Notification Service | User communication | `notifications` (type, delivery status, read state, optional `eventId` dedupe) | Additional consumers, `processed_events` (not implemented) |
@@ -77,9 +78,9 @@ flowchart LR
 ```
 
 Commands express intent (`inventory.reservation.requested`); events state facts
-(`inventory.reservation.confirmed`). The shared envelope and outbox infrastructure are part of this
-deferred design. Only `order.created.v1` is active today (Order producer, Notification consumer);
-the commands/events above and the outbox relay remain future enhancements.
+(`inventory.reservation.confirmed`). The shared envelope is defined and the Order Service publishes
+`order.created.v1` through a transactional outbox; Notification consumes it. The remaining
+commands/events above, Inventory/Payment publishing and the Saga remain deferred.
 
 ## 4. Deployment view
 
@@ -133,9 +134,10 @@ the commands/events above and the outbox relay remain future enhancements.
   `reservedQuantity + quantity` in one document update. Release and restock use the inverse guards.
 - Payment idempotency uses a unique `idempotencyKey`; duplicate or racing requests return the
   existing payment rather than charging twice.
-- Only `ORDER_CREATED` is active today. No distributed transactions, saga or outbox are implemented.
-  The future design adds the saga, outbox relay and idempotent consumers with dedupe by
-  event/consumer group.
+- Only `order.created.v1` is active today, published asynchronously by the Order Service outbox
+  relay; Notification deduplicates by `eventId`. Order creation and the outbox insert share one
+  MongoDB transaction. No saga, Inbox or consumer retry/DLQ is implemented; those remain future
+  work along with Inventory/Payment event publishing.
 
 ## 7. Key trade-offs
 

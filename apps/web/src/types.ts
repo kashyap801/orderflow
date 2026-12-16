@@ -65,3 +65,18 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface PaymentAttemptIssuance {
+  attemptId: string;
+  attemptNumber: number;
+  authorizationId: string;
+  attemptAuthorization: string;
+  orderId: string;
+  userId: string;
+  amountCents: number;
+  currency: string;
+  idempotencyKey: string;
+  deadlineAt: string;
+  status: string;
+  created: boolean;
+}

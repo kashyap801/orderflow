@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 
 export interface TestDatabase {
   readonly uri: string;
@@ -7,11 +7,13 @@ export interface TestDatabase {
   close(): Promise<void>;
 }
 
-export async function createTestDatabase(name = 'orderflow_test'): Promise<TestDatabase> {
-  const server = await MongoMemoryServer.create();
-  const uri = `${server.getUri().replace(/\/$/, '')}/${name}`;
-  await mongoose.connect(uri);
+function withDatabase(uri: string, name: string): string {
+  const [authority, query] = uri.split('?');
+  const base = (authority ?? uri).replace(/\/$/, '');
+  return `${base}/${name}${query === undefined ? '' : `?${query}`}`;
+}
 
+function databaseHandle(uri: string, stop: () => Promise<unknown>): TestDatabase {
   return {
     uri,
     async clear(): Promise<void> {
@@ -22,7 +24,27 @@ export async function createTestDatabase(name = 'orderflow_test'): Promise<TestD
     },
     async close(): Promise<void> {
       await mongoose.disconnect();
-      await server.stop();
+      await stop();
     },
   };
+}
+
+export async function createTestDatabase(name = 'orderflow_test'): Promise<TestDatabase> {
+  const server = await MongoMemoryServer.create();
+  const uri = withDatabase(server.getUri(), name);
+  await mongoose.connect(uri);
+  return databaseHandle(uri, () => server.stop());
+}
+
+/**
+ * Single-node replica set required for multi-document transactions. The
+ * standalone helper above cannot validate `session.withTransaction`.
+ */
+export async function createReplicaSetTestDatabase(name = 'orderflow_test'): Promise<TestDatabase> {
+  const server = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
+  });
+  const uri = withDatabase(server.getUri(), name);
+  await mongoose.connect(uri);
+  return databaseHandle(uri, () => server.stop());
 }

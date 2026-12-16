@@ -5,7 +5,7 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import mongoose, { type ConnectOptions, type Connection } from 'mongoose';
+import mongoose, { type ClientSession, type ConnectOptions, type Connection } from 'mongoose';
 import { AppLogger } from '../logging/app-logger';
 
 export const MONGODB_URI_ENV_KEY = Symbol('MONGODB_URI_ENV_KEY');
@@ -40,6 +40,20 @@ export class DatabaseService implements OnApplicationBootstrap, OnApplicationShu
 
   getConnection(): Connection {
     return mongoose.connection;
+  }
+
+  /**
+   * Runs `work` inside a MongoDB multi-document transaction on the shared
+   * connection. Mongoose restarts the callback on transient transaction
+   * errors; business errors abort the transaction and propagate.
+   */
+  async withTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(() => work(session));
+    } finally {
+      await session.endSession();
+    }
   }
 
   getState(): string {

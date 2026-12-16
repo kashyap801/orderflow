@@ -1,5 +1,6 @@
-import { AppLogger, KafkaService } from '@orderflow/common';
+import { AppLogger, type OutboxService } from '@orderflow/common';
 import { ORDER_CREATED_TOPIC, type OrderCreatedEvent } from '@orderflow/contracts';
+import type { ClientSession } from 'mongoose';
 import { OrderEventPublisher } from '../src/events/order-event-publisher';
 import type { Order } from '../src/orders/order.schema';
 
@@ -17,41 +18,49 @@ const order = {
 } as Order;
 
 describe('OrderEventPublisher', () => {
-  it('publishes a simple ORDER_CREATED envelope', async () => {
-    const kafka = {
-      enabled: true,
-      publish: jest.fn(async () => undefined),
-    } as unknown as KafkaService;
-    const publisher = new OrderEventPublisher(kafka, new AppLogger('Test'));
+  it('appends ORDER_CREATED with the original payload and partition key', async () => {
+    const append = jest.fn(async () => undefined);
+    const publisher = new OrderEventPublisher(
+      { append } as unknown as OutboxService,
+      new AppLogger('Test'),
+    );
 
-    await publisher.publishCreated(order);
+    await publisher.appendCreated(order);
 
-    expect(kafka.publish).toHaveBeenCalledTimes(1);
-    const [topic, event, key] = (kafka.publish as jest.Mock).mock.calls[0] as [
-      string,
-      OrderCreatedEvent,
-      string,
+    expect(append).toHaveBeenCalledTimes(1);
+    const [input, session] = append.mock.calls[0] as unknown as [
+      {
+        topic: string;
+        aggregateId: string;
+        partitionKey: string;
+        envelope: OrderCreatedEvent;
+      },
+      ClientSession | undefined,
     ];
-    expect(topic).toBe(ORDER_CREATED_TOPIC);
-    expect(key).toBe('order-1');
-    expect(event.eventType).toBe('ORDER_CREATED');
-    expect(event.version).toBe(1);
-    expect(event.payload).toMatchObject({
+    expect(input.topic).toBe(ORDER_CREATED_TOPIC);
+    expect(input.aggregateId).toBe('order-1');
+    expect(input.partitionKey).toBe('order-1');
+    expect(input.envelope.eventType).toBe('ORDER_CREATED');
+    expect(input.envelope.version).toBe(1);
+    expect(input.envelope.payload).toMatchObject({
       orderId: 'order-1',
       totalAmountCents: 4998,
       itemCount: 1,
+      status: 'PENDING',
     });
+    expect(session).toBeUndefined();
   });
 
-  it('does nothing when Kafka is disabled', async () => {
-    const kafka = {
-      enabled: false,
-      publish: jest.fn(async () => undefined),
-    } as unknown as KafkaService;
-    const publisher = new OrderEventPublisher(kafka, new AppLogger('Test'));
+  it('passes the caller transaction session through to the outbox', async () => {
+    const append = jest.fn(async () => undefined);
+    const publisher = new OrderEventPublisher(
+      { append } as unknown as OutboxService,
+      new AppLogger('Test'),
+    );
+    const session = {} as ClientSession;
 
-    await publisher.publishCreated(order);
+    await publisher.appendCreated(order, session);
 
-    expect(kafka.publish).not.toHaveBeenCalled();
+    expect(append).toHaveBeenCalledWith(expect.anything(), session);
   });
 });

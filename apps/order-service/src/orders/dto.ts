@@ -59,9 +59,14 @@ export class UpdateOrderStatusDto {
 }
 
 export class UpdatePaymentStatusDto {
-  @ApiProperty({ enum: PAYMENT_STATUSES })
-  @IsEnum(PAYMENT_STATUSES)
-  paymentStatus!: (typeof PAYMENT_STATUSES)[number];
+  @ApiProperty({
+    description: 'Payment record ID; the order status is derived from the verified payment',
+    example: 'payment-1',
+  })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  paymentId!: string;
 }
 
 export class ListOrdersQueryDto {

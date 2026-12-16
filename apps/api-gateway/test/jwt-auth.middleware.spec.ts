@@ -113,4 +113,70 @@ describe('JwtAuthMiddleware', () => {
 
     expect(next).toHaveBeenCalled();
   });
+
+  it('allows anonymous reads of the product catalogue and product details', () => {
+    for (const url of [
+      '/api/v1/inventory/products?active=true&limit=100',
+      '/api/v1/inventory/products/product-1',
+    ]) {
+      const next = jest.fn() as unknown as NextFunction;
+
+      middleware.use(requestMock(url, 'GET').request, responseMock(), next);
+
+      expect(next).toHaveBeenCalled();
+    }
+  });
+
+  it('allows the same product reads with a valid token', () => {
+    for (const url of [
+      '/api/v1/inventory/products?active=true&limit=100',
+      '/api/v1/inventory/products/product-1',
+    ]) {
+      const next = jest.fn() as unknown as NextFunction;
+
+      middleware.use(requestMock(url, 'GET', `Bearer ${token()}`).request, responseMock(), next);
+
+      expect(next).toHaveBeenCalled();
+    }
+  });
+
+  it('rejects anonymous inventory writes', () => {
+    const requests = [
+      ['POST', '/api/v1/inventory/products'],
+      ['PATCH', '/api/v1/inventory/products/product-1'],
+      ['DELETE', '/api/v1/inventory/products/product-1'],
+      ['POST', '/api/v1/inventory/products/product-1/reserve'],
+      ['POST', '/api/v1/inventory/products/product-1/release'],
+      ['POST', '/api/v1/inventory/products/product-1/restock'],
+      ['POST', '/api/v1/inventory/products/availability/batch'],
+    ] as const;
+
+    for (const [method, url] of requests) {
+      const response = responseMock();
+      const next = jest.fn() as unknown as NextFunction;
+
+      middleware.use(requestMock(url, method).request, response, next);
+
+      expect(next).not.toHaveBeenCalled();
+      expect(response.status).toHaveBeenCalledWith(401);
+    }
+  });
+
+  it('keeps non-catalogue inventory reads and unrelated routes protected', () => {
+    const requests = [
+      ['GET', '/api/v1/inventory/products/product-1/availability'],
+      ['GET', '/api/v1/orders'],
+      ['GET', '/api/v1/notifications'],
+    ] as const;
+
+    for (const [method, url] of requests) {
+      const response = responseMock();
+      const next = jest.fn() as unknown as NextFunction;
+
+      middleware.use(requestMock(url, method).request, response, next);
+
+      expect(next).not.toHaveBeenCalled();
+      expect(response.status).toHaveBeenCalledWith(401);
+    }
+  });
 });

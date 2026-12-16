@@ -35,6 +35,21 @@ describe('AuthService', () => {
     expect(createInput(model).passwordHash).not.toBe('password123');
   });
 
+  it('ignores a client-supplied role and always creates a USER', async () => {
+    const model = fakeModel();
+    const service = new AuthService(model, jwt, config);
+    const input = {
+      email: 'admin@example.com',
+      password: 'password123',
+      role: 'ADMIN',
+    } as unknown as Parameters<AuthService['register']>[0];
+
+    const user = await service.register(input);
+
+    expect(user).toEqual({ id: 'user-1', email: 'admin@example.com', role: 'USER' });
+    expect(createInput(model).role).toBe('USER');
+  });
+
   it('rejects duplicate email registration', async () => {
     const existing = {
       _id: 'user-1',

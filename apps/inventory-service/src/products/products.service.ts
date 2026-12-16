@@ -185,6 +185,15 @@ export class ProductsService {
     return updated;
   }
 
+  /**
+   * Cache hook for reservation transactions that update product counters
+   * through the model directly. Callers invoke this after the transaction
+   * commits, so a reader can never cache a quantity from a rolled-back write.
+   */
+  async invalidateStockCache(ids: readonly string[]): Promise<void> {
+    await Promise.all([...new Set(ids)].map((id) => this.invalidate(id)));
+  }
+
   private get cache(): Redis | undefined {
     return this.redis?.enabled === true ? this.redis.getClient() : undefined;
   }

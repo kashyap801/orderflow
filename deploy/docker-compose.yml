@@ -102,7 +102,9 @@ services:
       MONGODB_URI_ORDER: '${MONGODB_URI_ORDER_COMPOSE:-mongodb://mongo:27017/orderflow_order?replicaSet=rs0}'
       MONGODB_AUTO_INDEX: 'true'
       INVENTORY_SERVICE_URL: http://inventory-service:3002
+      PAYMENT_SERVICE_URL: http://payment-service:3003
       REDIS_ENABLED: 'false'
+      OUTBOX_ENABLED: 'true'
       KAFKA_ENABLED: 'true'
       KAFKA_BROKERS: kafka:9092
       KAFKA_CLIENT_ID: orderflow-order-dev
@@ -136,6 +138,7 @@ services:
       LOG_LEVEL: debug
       PORT_INVENTORY_SERVICE: 3002
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      JWT_SECRET: ${JWT_SECRET:-orderflow-dev-secret-change-me}
       MONGODB_URI_INVENTORY: '${MONGODB_URI_INVENTORY_COMPOSE:-mongodb://mongo:27017/orderflow_inventory?replicaSet=rs0}'
       MONGODB_AUTO_INDEX: 'true'
       REDIS_ENABLED: 'true'
@@ -172,6 +175,8 @@ services:
       LOG_LEVEL: debug
       PORT_PAYMENT_SERVICE: 3003
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      JWT_SECRET: ${JWT_SECRET:-orderflow-dev-secret-change-me}
+      ORDER_SERVICE_URL: http://order-service:3001
       MONGODB_URI_PAYMENT: '${MONGODB_URI_PAYMENT_COMPOSE:-mongodb://mongo:27017/orderflow_payment?replicaSet=rs0}'
       MONGODB_AUTO_INDEX: 'true'
       REDIS_ENABLED: 'false'

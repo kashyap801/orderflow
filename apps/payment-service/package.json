@@ -7,6 +7,7 @@
     "@nestjs/common": "^10.4.22",
     "@nestjs/config": "^3.3.0",
     "@nestjs/core": "^10.4.22",
+    "@nestjs/jwt": "^10.2.0",
     "@nestjs/swagger": "^7.4.2",
     "@orderflow/common": "*",
     "class-transformer": "^0.5.1",
@@ -31,6 +32,9 @@
     "dev": "npm run build && npm run start",
     "start": "node dist/main.js",
     "test": "jest --runInBand",
+    "migrate:attempt-index": "node dist/migrations/create-attempt-id-index.js",
+    "migrate:idempotency-index": "node dist/migrations/create-payment-idempotency-index.js",
+    "migrate:idempotency-index:dry-run": "node dist/migrations/create-payment-idempotency-index.js --dry-run",
     "typecheck": "tsc -p tsconfig.build.json --noEmit",
     "lint": "eslint src test --ext .ts --config ../../eslint.config.js"
   }

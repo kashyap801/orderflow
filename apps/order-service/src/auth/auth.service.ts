@@ -38,7 +38,9 @@ export class AuthService {
       const user = await this.model.create({
         email,
         passwordHash,
-        role: input.role ?? 'USER',
+        // Public registration is never privileged; admin accounts must be
+        // provisioned out of band.
+        role: 'USER',
       });
       return this.toPublicUser(user);
     } catch (error) {

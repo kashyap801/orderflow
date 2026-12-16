@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, setAuthToken, setUnauthorizedHandler } from '../api/client';
-import type { AuthResult, PublicUser, Role } from '../types';
+import type { AuthResult, PublicUser } from '../types';
 
 const TOKEN_KEY = 'orderflow.token';
 const USER_KEY = 'orderflow.user';
@@ -9,7 +9,6 @@ const USER_KEY = 'orderflow.user';
 interface RegisterInput {
   email: string;
   password: string;
-  role: Role;
 }
 
 interface AuthState {

@@ -9,8 +9,10 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ServiceTokenGuard } from '../reservations/service-token.guard';
 import {
   BatchAvailabilityDto,
   CreateProductDto,
@@ -82,7 +84,13 @@ export class ProductsController {
 
   @Post(':id/reserve')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Atomically reserve stock; fails on insufficient availability' })
+  @UseGuards(ServiceTokenGuard)
+  @ApiOperation({
+    summary: 'Deprecated: reserve stock without an order binding',
+    deprecated: true,
+    description:
+      'Legacy route. It is restricted to the Order Service token because it cannot be bound to an order or idempotency key. Use the internal reservation routes instead.',
+  })
   @ApiOkResponse({ description: 'Product with updated quantities' })
   reserve(@Param('id') id: string, @Body() input: QuantityDto): Promise<Product> {
     return this.products.reserve(id, input.quantity);
@@ -90,7 +98,13 @@ export class ProductsController {
 
   @Post(':id/release')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Release previously reserved stock' })
+  @UseGuards(ServiceTokenGuard)
+  @ApiOperation({
+    summary: 'Deprecated: release stock without an order binding',
+    deprecated: true,
+    description:
+      'Legacy route. It is restricted to the Order Service token because it cannot be bound to an order or idempotency key.',
+  })
   @ApiOkResponse({ description: 'Product with updated quantities' })
   release(@Param('id') id: string, @Body() input: QuantityDto): Promise<Product> {
     return this.products.release(id, input.quantity);

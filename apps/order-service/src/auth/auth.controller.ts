@@ -9,7 +9,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('register')
-  @ApiOperation({ summary: 'Register a simple USER or ADMIN demo account' })
+  @ApiOperation({ summary: 'Register a new USER account' })
   @ApiCreatedResponse({ description: 'Registered user' })
   register(@Body() input: RegisterDto): Promise<PublicUser> {
     return this.auth.register(input);

@@ -42,9 +42,10 @@ These are deliberately small and are added incrementally on top of the working P
 7. **AI shopping assistant (implemented)** — gateway module, local Ollama ranker, Inventory-only
    product data and deterministic fallback; the UI calls only the gateway.
 
-Saga orchestration, Transactional Outbox, DLQ, retry topics, distributed transactions, refresh-token
-flows, rate limiting, Kafka UI, service mesh and Kubernetes are **future enhancements**. Their
-designs are retained in the reference docs and checklist; none are implemented in this codebase.
+Saga orchestration, DLQ, consumer retry topics, distributed transactions, refresh-token flows,
+rate limiting, Kafka UI, service mesh and Kubernetes are **future enhancements**. The transactional
+outbox is implemented in Order Service for `ORDER_CREATED`; the remaining designs are retained in
+the reference docs and checklist.
 
 ## Main flows
 
@@ -77,7 +78,8 @@ Order Service --ORDER_CREATED--> Kafka --> Notification Service -> MongoDB notif
 ```
 
 If the consumer runs again, the notification layer uses the event ID to avoid creating a duplicate.
-No saga, outbox or compensating transaction is involved.
+The order and its `ORDER_CREATED` event commit together through a transactional outbox; the relay
+publishes asynchronously. No saga or compensating transaction is involved.
 
 ### 4. Authentication
 
@@ -151,5 +153,6 @@ npm run dev:down
 - **How are duplicate payments prevented?** A unique `idempotencyKey` returns the existing payment.
 - **Why Redis?** Only to make product reads faster. MongoDB remains the source of truth.
 - **Why Kafka?** To show event-driven communication without replacing the reliable REST flow.
-- **What is deliberately missing?** Saga, outbox, DLQ, advanced retries, rate limiting and complex
-  RBAC. These are documented as future enhancements in the reference docs.
+- **What is deliberately missing?** Saga, consumer retry/DLQ, advanced retries, rate limiting and
+  complex RBAC. These are documented as future enhancements in the reference docs. The
+  transactional outbox itself is implemented for Order Service.

@@ -38,6 +38,10 @@
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
     "typecheck": "tsc -p tsconfig.build.json --noEmit",
-    "lint": "eslint src test --ext .ts --config ../../eslint.config.js"
+    "lint": "eslint src test --ext .ts --config ../../eslint.config.js",
+    "migrate:payment-attempt-indexes": "node dist/migrations/create-payment-attempt-indexes.js",
+    "migrate:payment-attempt-indexes:dry-run": "node dist/migrations/create-payment-attempt-indexes.js --dry-run",
+    "migrate:order-indexes": "node dist/migrations/create-order-indexes.js",
+    "migrate:order-indexes:dry-run": "node dist/migrations/create-order-indexes.js --dry-run"
   }
 }

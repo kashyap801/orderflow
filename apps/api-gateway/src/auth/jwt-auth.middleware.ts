@@ -19,6 +19,9 @@ const PUBLIC_PATHS = [
   '/api/v1/gateway/auth-context',
 ];
 
+const PRODUCTS_PATH = '/api/v1/inventory/products';
+const PRODUCT_DETAIL_PATH = /^\/api\/v1\/inventory\/products\/[^/]+$/;
+
 @Injectable()
 export class JwtAuthMiddleware implements NestMiddleware {
   constructor(private readonly jwt: JwtService) {}
@@ -26,7 +29,7 @@ export class JwtAuthMiddleware implements NestMiddleware {
   use(request: Request, response: Response, next: NextFunction): void {
     const path = request.originalUrl.split('?')[0] ?? '';
 
-    if (request.method === 'OPTIONS' || isPublicPath(path)) {
+    if (request.method === 'OPTIONS' || isPublicRequest(request.method, path)) {
       next();
       return;
     }
@@ -79,13 +82,16 @@ function isPublicPath(path: string): boolean {
   );
 }
 
+// The catalogue and product details are public reads. Writes and every other
+// inventory route still require authentication (and the admin checks below).
+function isPublicRequest(method: string, path: string): boolean {
+  if (isPublicPath(path)) return true;
+  return method === 'GET' && (path === PRODUCTS_PATH || PRODUCT_DETAIL_PATH.test(path));
+}
+
 function isAdminOnly(method: string, path: string): boolean {
-  const products = '/api/v1/inventory/products';
-  if (method === 'POST' && path === products) return true;
-  if (
-    (method === 'PATCH' || method === 'DELETE') &&
-    /^\/api\/v1\/inventory\/products\/[^/]+$/.test(path)
-  ) {
+  if (method === 'POST' && path === PRODUCTS_PATH) return true;
+  if ((method === 'PATCH' || method === 'DELETE') && PRODUCT_DETAIL_PATH.test(path)) {
     return true;
   }
   return method === 'POST' && /^\/api\/v1\/inventory\/products\/[^/]+\/restock$/.test(path);

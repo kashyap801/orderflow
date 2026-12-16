@@ -2,9 +2,10 @@
 
 > **Current scope:** the implemented lifecycle is the REST status flow
 > `PENDING` → `CONFIRMED` → `PROCESSING` → `SHIPPED` → `DELIVERED`, with transitions to `CANCELLED`
-> or `FAILED` where allowed, and history embedded in each `orders` document. The saga state machine,
-> reservations and outbox events below are **future enhancements** and are not implemented. See
-> [simple-architecture.md](simple-architecture.md) for current behavior.
+> or `FAILED` where allowed, and history embedded in each `orders` document. Order creation persists
+> `ORDER_CREATED` through the transactional outbox. The saga state machine, reservations and other
+> outbox events below are **future enhancements**. See [simple-architecture.md](simple-architecture.md)
+> for current behavior.
 
 **Status:** the REST status flow is implemented; the distributed saga design below is reference-only.
 
@@ -15,7 +16,8 @@
   `PATCH /api/v1/orders/:id/status` with `{ "status": "CONFIRMED" }`.
 - Guarded transitions also allow `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED` and `FAILED`.
 - `orders.history[]` records each status change with an optional note and timestamp.
-- `ORDER_CREATED` is published as a notification side effect; it does not drive the lifecycle.
+- `ORDER_CREATED` is appended to the outbox in the order transaction and published asynchronously as
+  a notification side effect; it does not drive the lifecycle.
 
 ## 1. State machine (reference design)
 

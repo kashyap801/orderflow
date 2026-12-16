@@ -1,9 +1,10 @@
 # Event-driven architecture (reference design)
 
-> **Current scope:** only `order.created.v1` is implemented. Order publishes it after saving an
-> order; Notification consumes it and creates a notification with `eventId` dedupe. The larger topic
-> catalogue, retry topics, DLQ, outbox and saga tracing below are **future enhancements** and are not
-> implemented. See [simple-architecture.md](simple-architecture.md) for current behavior.
+> **Current scope:** only `order.created.v1` is implemented. Order commits it with the order through
+> a transactional outbox and a polling relay publishes it; Notification consumes it and creates a
+> notification with `eventId` dedupe. The larger topic catalogue, retry topics, DLQ and saga tracing
+> below are **future enhancements** and are not implemented. See
+> [simple-architecture.md](simple-architecture.md) for current behavior.
 
 **Status:** implemented `ORDER_CREATED` subset in `libs/contracts`; the rest is retained as reference
 design.
@@ -17,7 +18,8 @@ design.
 Kafka is not part of checkout correctness. REST calls reserve stock, capture simulated payment and
 confirm the order.
 
-Everything from section 1 onward documents the future design unless explicitly marked as current.
+Sections 1–4 and 6–7 describe the future design unless explicitly marked as current. Section 5
+documents the implemented Order Service outbox.
 
 ## 1. Delivery semantics (reference design)
 
@@ -39,6 +41,7 @@ export interface EventEnvelope<TPayload> {
   eventType: string;      // e.g. 'order.created'
   version: 1;             // schema version
   correlationId: string;  // propagated from X-Correlation-Id, or generated at origin
+  causationId?: string;   // optional eventId that triggered this event
   occurredAt: string;     // ISO-8601 UTC
   producer: string;       // e.g. 'order-service'
   payload: TPayload;
@@ -48,8 +51,9 @@ export interface EventEnvelope<TPayload> {
 Versioning rules: additive optional fields bump nothing; breaking changes create `.v2` topics and a
 new payload type. Consumers for v1 keep running until explicitly retired.
 
-**Future reference:** a `causationId?: string` (the `eventId` that triggered the event) was part of the
-earlier saga-tracing design and is not present in the implemented envelope.
+`causationId` is declared for future saga tracing. `ORDER_CREATED` leaves it unset because no
+upstream event triggers it; the outbox stores whatever the producer supplies without rebuilding the
+envelope.
 
 ## 3. Topic catalogue
 
@@ -97,32 +101,44 @@ flowchart TD
   F --> N
 ```
 
-## 5. Transactional outbox (reference design)
+## 5. Transactional outbox (implemented in Order Service)
 
 ```mermaid
 sequenceDiagram
-  participant S as Service handler
-  participant DB as Own MongoDB
+  participant H as Order handler
+  participant DB as Order MongoDB
   participant R as Outbox relay
   participant K as Kafka
 
-  S->>DB: session.startTransaction()
-  S->>DB: update domain document(s)
-  S->>DB: insert outbox document (full envelope)
-  S->>DB: commitTransaction()
+  H->>DB: startTransaction()
+  H->>DB: insert order document
+  H->>DB: insert outbox document (full envelope)
+  H->>DB: commitTransaction()
   loop every OUTBOX_POLL_INTERVAL_MS
-    R->>DB: findOneAndUpdate unpublished with lockedUntil lease
-    R->>K: publish (key = partitionKey)
+    R->>DB: claim oldest due row (lease via lockedUntil)
+    R->>K: publish stored envelope (key = partitionKey)
     K-->>R: ack
-    R->>DB: set published=true, publishedAt, attempts
+    R->>DB: conditionally mark PUBLISHED
   end
+  Note over R,DB: On failure the row returns to PENDING with attempts++ and a backoff availableAt
 ```
 
-- Publishing and state change would be atomic **within** the service database (one Mongoose session).
-- A failed publish would increment `attempts`; after `CONSUMER_MAX_RETRIES` the document would be
-  marked with `lastError` and surfaced in logs. It would never be silently dropped.
-- A `lockedUntil` lease would let another relay instance take over if the publisher crashed.
-- Polling is preferred over Debezium CDC to keep the stack small (ADR-006).
+- `libs/common/src/outbox` owns the schema, append service and polling relay. Order Service is the
+  only producer wired today; Inventory and Payment publishing remain deferred.
+- Order creation and its `ORDER_CREATED` event are inserted with one Mongoose session
+  (`DatabaseService.withTransaction`). A failed transaction persists neither the order nor the event.
+- The relay publishes the stored envelope verbatim; it never rebuilds the wire payload. Kafka
+  unavailability leaves the row `PENDING`, so the order remains created and the event is retried.
+- Claims use an atomic `findOneAndUpdate` with a `lockedUntil` lease and a per-claim token. Finalizing
+  is conditional on that token, so an expired lease can be reclaimed from a crashed publisher.
+- Retry uses exponential backoff capped by `OUTBOX_BACKOFF_MAX_MS`, reusing
+  `KAFKA_RETRY_BASE_DELAY_MS`. `OUTBOX_ENABLED` and `KAFKA_ENABLED` must both be true for the relay
+  to run; otherwise events stay pending.
+- Delivery is at-least-once. A crash after Kafka acknowledges but before the row is marked
+  `PUBLISHED` republishes the same `eventId`. Notification already deduplicates by `eventId`.
+- Current limitations: one relay instance per service (per-aggregate ordering is not guaranteed
+  across instances), no Inbox/`processed_events`, no retry topics or DLQ, and no automatic
+  retention cleanup of published rows.
 
 ## 6. Consumer retries and DLQ (reference design)
 
@@ -152,5 +168,7 @@ sequenceDiagram
   already-released reservation), but the event would still be recorded as processed.
 - Every event would keep the originating `correlationId` so the whole saga can be traced in logs.
 
-Current implementation invariant: `ORDER_CREATED` is published after the order document is saved and
-carries the request correlation ID; no transaction or outbox is involved.
+Current implementation invariant: `OrdersService.create` inserts the order and its `ORDER_CREATED`
+outbox envelope in one MongoDB transaction. The polling relay publishes the stored envelope
+asynchronously and retries with backoff; Notification deduplicates by `eventId`. Other services still
+use direct REST calls and do not publish events.

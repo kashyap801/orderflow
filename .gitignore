@@ -9,5 +9,6 @@ libs/*/src/**/*.js.map
 .env
 .env.*
 !.env.example
+!deploy/.env.demo.example
 *.log
 .DS_Store

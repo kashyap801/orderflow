@@ -101,6 +101,15 @@ export class ProxyMiddleware implements NestMiddleware {
 
   private resolveRoute(url: string): GatewayRoute | undefined {
     const path = url.split('?')[0] ?? url;
+
+    // Internal service routes are never public, including when a caller tries
+    // to smuggle them through a proxied prefix such as
+    // `/api/v1/inventory/internal/...`. The service still guards them, but the
+    // Gateway must not forward them at all. Ambiguous paths are rejected too:
+    // some URL parsers treat `\` as `/`, and encoded separators or escape
+    // sequences can reshape the path after this check.
+    if (isAmbiguousPath(path) || hasInternalSegment(path)) return undefined;
+
     return GATEWAY_ROUTES.find(
       (route) => path === route.prefix || path.startsWith(`${route.prefix}/`),
     );
@@ -131,6 +140,31 @@ export class ProxyMiddleware implements NestMiddleware {
     if (role !== undefined) headers['x-user-role'] = role;
     return headers;
   }
+}
+
+function hasInternalSegment(path: string): boolean {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // Malformed percent-encoding cannot be classified safely; treat it as hostile.
+    return true;
+  }
+
+  return decoded.split(/[\\/]+/).some((segment) => segment.toLowerCase() === 'internal');
+}
+
+/**
+ * Reject paths whose meaning can change during URL normalization.
+ *
+ * A raw or encoded backslash is treated as a separator by some parsers, encoded
+ * separators/dots can reshape the upstream path, and `%25` allows double
+ * encoding. Literal `.`/`..` segments are also refused rather than normalized.
+ */
+function isAmbiguousPath(path: string): boolean {
+  if (path.includes('\\')) return true;
+  if (/%(?:2e|2f|5c|25)/i.test(path)) return true;
+  return path.split('/').some((segment) => segment === '.' || segment === '..');
 }
 
 function isBodyMethod(method: string): boolean {

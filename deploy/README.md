@@ -126,14 +126,134 @@ Then request `http://localhost:3000/api/v1/gateway/routes` and proxy a domain re
 `http://localhost:3000/api/v1/inventory/products`. In hosted environments only the gateway is
 publicly exposed; the direct service ports are published locally for debugging and Swagger access.
 
-## 3. GitHub
+## 3. Portable GHCR demo (prebuilt images)
+
+This repository also includes a separate portable Compose file that uses prebuilt GHCR images
+instead of local `build:` blocks:
+
+- Compose file: `deploy/docker-compose.ghcr.yml`
+- Environment template: `deploy/.env.demo.example`
+- Existing local-dev file (unchanged): `deploy/docker-compose.yml`
+
+GitHub Actions publishes images (it does not host the running application). A public live demo
+requires separate backend hosting.
+
+### Prerequisites
+
+- Node.js 22+ and npm 10+ (for running the frontend workspace separately).
+- Docker Engine/Desktop with Docker Compose v2 (`docker compose`).
+- Internet access for the initial image pulls from GHCR.
+- Recommended RAM: **16 GB** for a comfortable full-stack demo (MongoDB + Redis + Kafka + 5
+  services + frontend dev server). **8 GB may be constrained**.
+
+### GHCR image visibility / authentication
+
+If the GHCR packages are private, authenticate before pulling:
+
+```powershell
+docker login ghcr.io -u <github-username>
+# Use a GitHub Personal Access Token (classic) with read:packages scope as the password.
+```
+
+If packages are public, no login is required. Package visibility is configured in GitHub package
+settings (not in this repository).
+
+### Setup and run (from repository root)
+
+1. Copy the demo environment template to `deploy/.env` (the file is gitignored; do not commit it):
+
+   ```powershell
+   Copy-Item deploy/.env.demo.example deploy/.env
+   ```
+
+2. Edit `deploy/.env` and set a real demo JWT secret (replace the placeholder
+   `REPLACE_WITH_A_LONG_RANDOM_DEMO_JWT_SECRET_AT_LEAST_32_CHARS`). Do not use the placeholder
+   beyond local testing.
+
+3. (Optional) Select an image tag. Default is `main`. Examples: `main`, `sha-<commit-sha>`,
+   `v1.0.0`.
+
+   ```powershell
+   # In deploy/.env:
+   # ORDERFLOW_IMAGE_TAG=main
+   ```
+
+4. Pull and start the GHCR stack:
+
+   ```powershell
+   docker compose --env-file deploy/.env -f deploy/docker-compose.ghcr.yml pull
+   docker compose --env-file deploy/.env -f deploy/docker-compose.ghcr.yml up -d
+   ```
+
+5. Verify backend health (all five services):
+
+   ```powershell
+   Invoke-RestMethod http://localhost:3000/api/v1/health
+   Invoke-RestMethod http://localhost:3001/api/v1/health
+   Invoke-RestMethod http://localhost:3002/api/v1/health
+   Invoke-RestMethod http://localhost:3003/api/v1/health
+   Invoke-RestMethod http://localhost:3004/api/v1/health
+   ```
+
+   Readiness (includes dependency/index checks where configured):
+
+   ```powershell
+   Invoke-RestMethod http://localhost:3000/api/v1/health/ready
+   Invoke-RestMethod http://localhost:3001/api/v1/health/ready
+   Invoke-RestMethod http://localhost:3002/api/v1/health/ready
+   Invoke-RestMethod http://localhost:3003/api/v1/health/ready
+   Invoke-RestMethod http://localhost:3004/api/v1/health/ready
+   ```
+
+6. Run the frontend separately (from repository root, in a new terminal). The frontend is not in
+   the backend Compose stack:
+
+   ```powershell
+   npm ci
+   $env:VITE_API_URL="http://localhost:3000"
+   npm --workspace @orderflow/web run dev
+   ```
+
+   Open the Vite URL shown in the terminal (default `http://localhost:5173`). The frontend calls
+   the API Gateway at `VITE_API_URL` and appends `/api/v1/...`.
+
+7. Stop the stack **without deleting persistent volumes**:
+
+   ```powershell
+   docker compose --env-file deploy/.env -f deploy/docker-compose.ghcr.yml down
+   ```
+
+   Do **not** use `-v` unless you intentionally want to remove MongoDB/Redis/Kafka data volumes.
+
+### Notes
+
+- The GHCR Compose file preserves the same MongoDB replica set (s0), mongo-init, Redis, Kafka,
+  service wiring, health checks, ports, volumes, and environment variables as the local-dev Compose.
+- Only the five application services use prebuilt GHCR images; infrastructure images remain
+  mongo:7, edis:7-alpine, and pache/kafka:3.8.0.
+- This portable setup is for demo/local validation. It still uses local-dev style defaults (no
+  Mongo auth, published ports). Do not treat it as production hardening.
+- deploy/.env.demo.example is a safe tracked template (.gitignore keeps real .env files ignored
+  but allows this demo template). Copy it to deploy/.env locally; never commit deploy/.env.
+- Demo readiness is not production readiness: MONGODB_AUTO_INDEX=true is enabled for convenience so
+  indexes may be created on startup, but explicit migration scripts exist under pps/*/src/migrations/
+  (order/inventory/payment index and idempotency/attempt indexes). Review/run the appropriate migrations
+  deliberately for non-demo environments.
+- Background workers/recovery are **not enabled by default** in the GHCR demo compose (same as local):
+  inventory reservation expiry (RESERVATION_EXPIRY_ENABLED), order payment recovery
+  (PAYMENT_RECOVERY_ENABLED), and reservation-sync recovery (PAYMENT_RESERVATION_SYNC_RECOVERY_ENABLED,
+  default inherit). Outbox relay is enabled for order-service (OUTBOX_ENABLED=true) to publish order
+  events. Enabling workers can change state in the background; only enable after review.
+- NODE_ENV is set to development in the demo compose for parity with the existing local-dev stack
+  (the Docker image default is production). Use production with real secrets/hardening for real deployments.
+## 4. GitHub
 
 - Single repository; `.env` and secrets never committed (`.gitignore` already excludes them).
 - `.github/workflows/ci.yml` runs install, build (backend + web), typecheck, lint, format check and
   all tests on every push and pull request to `main`.
 - `.env.example` documents every variable without real values.
 
-## 4. Vercel (web)
+## 5. Vercel (web)
 
 - Import the GitHub repo; set **Root Directory** to `apps/web`.
 - Framework preset: Vite; build command `npm run build`, output `dist`.
@@ -143,7 +263,7 @@ publicly exposed; the direct service ports are published locally for debugging a
 - Vercel hosts only the React client; NestJS services and Kafka consumers are not serverless
   functions.
 
-## 5. Render (backend, reference only)
+## 6. Render (backend, reference only)
 
 Five separate Docker Web Services from the same repo/commit use the same build context and
 `dockerfile: deploy/Dockerfile`; set the build arg `SERVICE` per service.
@@ -163,7 +283,7 @@ Five separate Docker Web Services from the same repo/commit use the same build c
 - Render internal service URLs are injected into the gateway; only the gateway is publicly exposed.
 - Rollback: redeploy the previous green commit from GitHub.
 
-## 6. Managed data infrastructure
+## 7. Managed data infrastructure
 
 - **MongoDB Atlas M10+**: one cluster, four databases (`orderflow_order`, `orderflow_inventory`,
   `orderflow_payment`, `orderflow_notification`). M10+ provides replica-set parity for future
@@ -175,7 +295,7 @@ Five separate Docker Web Services from the same repo/commit use the same build c
   (see [../docs/event-driven-architecture.md](../docs/event-driven-architecture.md)). No Schema
   Registry is added.
 
-## 7. Deployment flow
+## 8. Deployment flow
 
 1. Developer pushes to a branch → CI validates → Vercel preview is created for `apps/web`.
 2. PR merged to `main` → CI must pass → Vercel production deploys; hosted backend services would

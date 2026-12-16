@@ -2,14 +2,12 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import type { Role } from '../types';
 
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<Role>('USER');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +16,7 @@ export function RegisterPage() {
     setBusy(true);
     setError('');
     try {
-      await register({ email, password, role });
+      await register({ email, password });
       navigate('/');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Registration failed');
@@ -51,17 +49,6 @@ export function RegisterPage() {
             onChange={(event) => setPassword(event.target.value)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
           />
-        </label>
-        <label className="block text-sm">
-          Role (demo only)
-          <select
-            value={role}
-            onChange={(event) => setRole(event.target.value as Role)}
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
-          >
-            <option value="USER">USER</option>
-            <option value="ADMIN">ADMIN</option>
-          </select>
         </label>
         {error !== '' && <p className="text-sm text-red-600">{error}</p>}
         <button

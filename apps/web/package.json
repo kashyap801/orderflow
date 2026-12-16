@@ -25,6 +25,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
+    "test": "jest --config jest.config.cjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }
