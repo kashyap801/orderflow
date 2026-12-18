@@ -29,6 +29,7 @@ import {
 } from './orders/payment-attempt.schema';
 import { PaymentAttemptsController } from './orders/payment-attempts.controller';
 import { PaymentAttemptsService } from './orders/payment-attempts.service';
+import { PaymentAttemptTokenSigner } from './orders/payment-attempt-token';
 import { ORDER_COLLECTION, ORDER_MODEL, orderModelFactory } from './orders/order.schema';
 import { OrdersController } from './orders/orders.controller';
 import { OrdersService } from './orders/orders.service';
@@ -151,6 +152,7 @@ const ORDER_REQUIRED_INDEXES = [
     OrderActorGuard,
     OrderEventPublisher,
     PaymentAttemptsService,
+    PaymentAttemptTokenSigner,
     PaymentAttemptAuthorizationService,
     PaymentAttemptLifecycleService,
     PaymentAttemptRecoveryService,
